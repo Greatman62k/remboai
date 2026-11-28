@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     glance_exchange_owner_limit: int = 10
     glance_pairing_generation_window_seconds: int = 3600
     glance_pairing_generation_limit: int = 5
-    glance_read_limit_per_minute: int = 120
+    glance_read_limit_per_minute: int = 30
     glance_write_limit_per_minute: int = 20
     glance_transcription_limit_per_minute: int = 6
     glance_cors_origins: str = ""

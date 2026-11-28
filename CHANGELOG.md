@@ -2,6 +2,24 @@
 
 This file records engineering milestones. Dated entries are historical project notes; test totals and migration counts describe the checkpoint where they were recorded, not the current checkout. The repository has not declared semantic-versioned releases here.
 
+## Unreleased
+
+- Added authenticated ETag revalidation for the Glance inbox and schedule. Matching requests return an empty `304`; authentication, salon ownership checks, and the session quota still apply, and API responses remain `Cache-Control: no-store`.
+- Allowed `If-None-Match` in Glance CORS preflight and exposed `ETag`. Reduced the default per-session Glance read quota to 30 requests per minute; draft and transcription quotas remain separate.
+- Added migration 050 for an owner-configured walk-in policy. Existing salons default to unknown; general policy questions use only that saved fact, while live-capacity or time-specific questions are escalated for owner confirmation.
+
+## 2026-11-26 — Glance owner feeds and diagnostics
+
+- Added a salon-scoped owner-attention feed for durable escalations and business work, including availability decisions, payment review and refund follow-ups, booking updates, customer feedback, inactivity warnings, and available daily summary counts. Actions that still belong to existing owner workflows are surfaced as navigation hints; this feed does not mutate payments or bookings.
+- Added the read-only salon-local schedule endpoint and a lightweight case-status endpoint for version and reply-state refreshes.
+- Added Glance startup/doctor diagnostics for security configuration, required migrations, the quota-scope constraint, public route behavior, and unauthenticated CORS checks. Diagnostics do not perform authenticated owner operations.
+
+## 2026-11-24 — Glance transcription and integration
+
+- Migration 049 adds the `transcription_session` scope to the existing rate-limit table. `POST /api/v1/glance/transcriptions` accepts bounded raw 16 kHz mono S16LE PCM, wraps it in WAV in memory, and calls the existing ASR service with a Glance-specific 15-second deadline.
+- Only the exact transcription route receives the 1,280,000-byte request limit in the application and Caddy; ordinary routes retain their 256 KiB limit. The provider timeout and normal customer voice-note behavior remain unchanged.
+- Added a synthetic local integration harness for the frontend client, FastAPI, Caddy, isolated PostgreSQL/Redis, deterministic model output, mock ASR, and intercepted messaging transports.
+
 ## 2026-11-23 — RemboAI Glance backend
 
 - Migration 047 adds salon-bound Glance pairing codes and bearer sessions, storing HMACs and token hashes rather than plaintext credentials. Pairing, expiry, revocation, owner-to-salon revalidation, and bounded exchange controls are implemented in the backend.

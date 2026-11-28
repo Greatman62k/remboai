@@ -37,6 +37,7 @@ _GLANCE_MIGRATIONS = (
     "047_glance_pairing_sessions.sql",
     "048_glance_day2_workflow.sql",
     "049_glance_transcription_quota.sql",
+    "051_glance_pairing_confirmations.sql",
 )
 
 
@@ -101,7 +102,7 @@ async def _glance_checks(s, http: httpx.AsyncClient, pool) -> list[Check]:
         missing = [name.removesuffix(".sql") for name in _GLANCE_MIGRATIONS if name not in applied]
         quota_ready = bool(scope_constraint and "transcription_session" in scope_constraint)
         schema_ok = not missing and quota_ready
-        detail = "migrations 047–049 and transcription quota are present"
+        detail = "migrations 047–049 and 051 plus transcription quota are present"
         if missing:
             detail = "missing migration(s): " + ", ".join(missing)
         elif not quota_ready:

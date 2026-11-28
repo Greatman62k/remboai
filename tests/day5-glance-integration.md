@@ -33,7 +33,8 @@ node_modules/.bin/tsx tests/backend-integration.ts \
 The script checks pairing, scoped inbox/context reads, latest-ten look-ahead,
 cross-salon 404 parity, AI revision, manual drafting, raw PCM transcription,
 exact-text approval, idempotent replay/conflict, intercepted outbox dispatch,
-reply status, resolution, CORS headers, and the 1,280,000-byte Caddy boundary.
+reply status, resolution, CORS headers, conditional inbox revalidation (ETag/304)
+through Caddy, and the 1,280,000-byte Caddy boundary.
 The controlled Origin is `http://127.0.0.1:5173`, matching the local simulator
 WebView origin. The Node test sends the CORS preflight and checks response
 headers; it does not emulate browser CORS enforcement or establish the packaged

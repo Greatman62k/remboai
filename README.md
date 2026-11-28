@@ -1,95 +1,228 @@
 # RemboAI
 
-RemboAI is a conversational booking receptionist for barbershops and salons, with workflows designed for Kenyan operators. Customers can ask about services and availability, book appointments, manage bookings, and receive reminders through messaging channels. Salon owners configure their business and handle exceptions through chat.
+**A conversational booking receptionist for barbershops and salons, built for Kenyan operators.**
 
-The product combines model-assisted language understanding with application code that validates availability, booking changes, payment state, and owner actions. The repository contains the backend, database migrations, deployment configuration, and a static product site.
+Customers ask about services, check availability, book, reschedule, cancel, and get reminders over messaging channels. Salon owners set up their business and handle exceptions through chat. Conversations work in English, Swahili, and Sheng.
 
-## What it does
+RemboAI pairs model-assisted language understanding with application code that validates availability, booking changes, payment state, and owner actions. The model can *propose* an action; the application decides whether it happens.
 
-- Handles salon registration, service menus, stylist schedules, opening hours, booking requests, cancellations, and rescheduling.
-- Uses database-backed holds and constraints to protect appointment availability from conflicting bookings.
-- Supports reminders, waitlists, owner summaries, and owner commands through messaging channels.
-- Supports M-PESA Daraja STK prompts when configured. Manual M-PESA and Airtel Money instructions are also supported; the owner reviews and confirms manual payment claims.
-- Accepts voice notes and hairstyle or payment images through the configured speech and vision integrations when those services are configured.
-- Routes sensitive, ambiguous, or explicitly escalated conversations to the salon owner.
-- Provides a RemboAI Glance API for paired owners to inspect and manage escalated cases from a separate Even Realities client.
+[![Python](https://img.shields.io/badge/python-3.13-blue)](#technology)
+[![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)](#technology)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791)](#technology)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-The application is configurable for English, Swahili, and Sheng conversations. External integrations require their own credentials and provider-side setup.
+[Website](https://remboai.duckdns.org/) · [Telegram](https://t.me/Remboai1_bot) · [MIT License](LICENSE)
 
-## System architecture
+Licensed under the [MIT License](LICENSE).
+
+---
+
+## Contents
+
+- [What a conversation looks like](#what-a-conversation-looks-like)
+- [Features](#features)
+- [Status at a glance](#status-at-a-glance)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [RemboAI Glance](#remboai-glance)
+- [Database and migrations](#database-and-migrations)
+- [Deployment and operations](#deployment-and-operations)
+- [Security and data handling](#security-and-data-handling)
+- [Known limits](#known-limits)
+- [Repository layout](#repository-layout)
+- [Technology](#technology)
+- [Contributing](#contributing)
+- [License](#license)
+
+---
+
+## What a conversation looks like
+
+*Illustrative example. Exact wording depends on the salon's configuration and the customer's language.*
 
 ```text
-Telegram / WhatsApp webhooks
-              |
-       FastAPI application
-        /      |       \
- PostgreSQL   Redis    model / ASR providers
-        |               |
- booking, payment,   language, vision,
- handoff, outbox     transcription
+Customer:  Hi, nataka kusuka kesho jioni
+RemboAI:   Karibu! Kesho jioni tuna nafasi saa 4:00, 5:00 na 6:30.
+           Ungependa huduma gani? Tuna Kusuka Braids, Kunyoa, na Kuosha.
+Customer:  Braids, saa 5
+RemboAI:   Nimekushikia nafasi ya Braids kesho saa 5:00 jioni na Wanjiru.
+           Amana ni KES 500. Nikutumie STK push?
+Customer:  Ndio
+RemboAI:   Nimetuma ombi la M-PESA kwa simu yako. Ukilipa, booking yako itathibitishwa.
 ```
 
-The application owns booking and payment state. The model can interpret a message and propose a tool action; application services validate and execute business changes. When model calls are unavailable or rejected, deterministic flows remain available for supported tasks. PostgreSQL stores business data and enforces important invariants. Redis supports rate limits and short-lived coordination. Caddy handles HTTPS in the supplied deployment configuration.
+---
 
-## Channels and integration status
+## Features
 
-| Integration | Code in this repository | External requirements and limits |
-|---|---|---|
-| Telegram | Bot API adapter, webhook and polling modes, buttons, media handling, and owner commands | Requires a bot token. A configured bot or live service is not implied by the code being present. |
-| WhatsApp | WhatsApp Cloud API webhook, message sending, media, template and delivery-status handling | Requires a configured WhatsApp Business account, approved templates where required, and valid Meta credentials. Live production readiness is not claimed here. |
-| M-PESA | Daraja STK initiation, callback handling, reconciliation, and payment-state checks | The example configuration defaults to sandbox. Production STK requires Safaricom approval and production credentials for each participating business. |
-| Manual M-PESA and Airtel Money | Salon-specific till or phone destinations, customer instructions, and owner-reviewed payment claims | The customer sends funds directly to the salon. RemboAI does not independently verify a manual transfer; an owner confirms the claim. No Airtel payment API integration is provided. |
-| RemboAI Glance | Backend pairing, session, case, draft, reply, and resolution APIs | The separate Even Realities client and real staging workflow still require packaged WebView and HTTPS staging acceptance. See [Glance status](#remboai-glance). |
+- **Bookings:** salon registration, service menus, stylist schedules, opening hours, booking requests, cancellations, and rescheduling.
+- **Conflict protection:** database-backed holds and constraints stop overlapping appointments.
+- **Follow-up:** reminders, waitlists, owner summaries, and owner commands through messaging channels.
+- **Payments:** M-PESA Daraja STK prompts when configured, plus manual M-PESA and Airtel Money instructions that the owner reviews and confirms.
+- **Voice and images:** voice notes and hairstyle or payment images, when speech and vision services are configured.
+- **Owner escalation:** sensitive, ambiguous, or explicitly escalated conversations go to the salon owner.
+- **Glance API:** paired owners can inspect and manage escalated cases from a separate Even Realities client ([remboai-glance](https://github.com/Greatman62k/remboai-glance)).
 
-These rows describe implemented code paths, not the current state of any provider account, deployment, or business verification.
+---
 
-## AI and media integrations
+## Status at a glance
 
-The default model settings in [`app/config.py`](app/config.py) point to Meta's Model API and the `muse-spark-1.3` model. `AGENT_MODE` controls the tool-using assistant; when enabled, model calls are bounded by application policy and validated tools. The example `.env` enables agent mode, while the application setting defaults to off when the variable is omitted. Optional fallback model settings are available through `LLM_FALLBACK_*`; no fallback is configured by default.
+This table separates what the code supports from what has been set up and verified. Code being present does not mean a provider account, deployment, or business verification exists.
 
-Voice transcription uses a separately configured ASR endpoint. [`deploy/modal_asr.py`](deploy/modal_asr.py) provides a Modal deployment for Meta's open-source Omnilingual ASR model. Photo and payment-receipt interpretation use the configured vision-capable model endpoint. Model, ASR, and messaging credentials remain server-side.
-
-Model output is not authoritative booking or payment evidence. Application code matches suggested services against the salon menu, checks availability, applies booking rules, and leaves manual payment confirmation to the owner. RemboAI does not claim that a model can confirm a transfer or settle money.
-
-## Booking, payment, and owner escalation
-
-For a booking, the service resolves the salon and requested service, checks the schedule, and creates a time-limited hold or booking according to the configured payment flow. PostgreSQL prevents overlapping active bookings for a stylist. Cancellations can release a slot to the waitlist. Reminder and payment workers handle asynchronous tasks.
-
-When a conversation needs a person, RemboAI records a salon-scoped handoff and pauses the ordinary assistant flow for that case. The owner can review the customer-visible context and respond through the existing owner channel. Glance adds a paired owner API for the same case workflow. Approved Glance replies are persisted with an outbox record before dispatch; provider submission is not treated as delivery confirmation. Resolution uses the shared case service and does not change payment state.
-
-## RemboAI Glance
-
-The backend implementation is in this repository. Migrations 047–049 add pairing/session security, draft/approval/idempotency and safe-resolution data, plus transcription rate limiting. The API is registered under `/api/v1/glance`; pairing codes are generated through Telegram owner interactions, while bearer sessions are validated and salon ownership is rechecked on requests.
-
-Production Compose defaults to `GLANCE_ENABLED=false` and can opt in through the deployment environment after the pairing HMAC keyring and exact Even Hub WebView origin are configured. The application fails startup if required Glance security settings are missing. A separate staging Compose definition, staging configuration example, and synthetic seeder are provided, but this checkout does not have a configured staging host. Packaged Even Hub WebView CORS and the end-to-end HTTPS workflow have not been accepted against a live staging deployment. The frontend is maintained in a separate `remboai-glance` repository and is not bundled here.
-
-Read [the Day 1 contract findings](docs/glance-day1-findings.md), [Glance display copy](docs/glance.md), [staging and deployment instructions](docs/DEPLOY.md), and the [complete v6 workflow](RemboAI_Glance_End-to-End_Workflow_v6.md). The v6 workflow includes Even Realities project planning and is retained as a current project document; it is not evidence that those deployment or packaged-client checks have passed.
-
-## Technology
-
-- Python 3.13, FastAPI, Pydantic, and asynchronous HTTP clients.
-- PostgreSQL 16 with ordered SQL migrations and `asyncpg`.
-- Redis 7 for short-lived coordination and rate limiting.
-- Docker Compose for local, regression-test, production, and isolated staging configurations.
-- Caddy for HTTPS in the deployment Compose files.
-- Meta Model API, configurable compatible model endpoints, Telegram Bot API, WhatsApp Cloud API, Safaricom Daraja, and an optional Modal ASR endpoint.
-
-## Repository layout
-
-| Path | Purpose |
+| Legend | Meaning |
 |---|---|
-| `app/` | FastAPI application, booking and payment services, channel adapters, AI integrations, handoffs, and Glance API |
-| `migrations/` | Ordered PostgreSQL schema migrations; the current sequence ends at 048 |
-| `tests/` | Unit, API, PostgreSQL, Redis, and workflow regression tests |
-| `scripts/` | Diagnostics, synthetic seeding, evaluation, and maintenance tools |
-| `deploy/` | Production and staging Compose files, Caddy configuration, backups, and ASR deployment |
-| `config/` | Assistant policy configuration |
-| `docs/` | Architecture, operational, channel, evaluation, and Glance documentation |
-| `site/` | Static product website |
+| ✅ | Implemented in this repository |
+| 🧪 | Defaults to a sandbox or test environment |
+| ⚙️ | Needs credentials or provider-side setup |
+| ⏳ | Implemented, but live acceptance testing is not done |
 
-## Development setup
+| Integration | Status | What the code does | What you need to supply |
+|---|---|---|---|
+| **Telegram** | ✅ ⚙️ | Bot API adapter, webhook and polling modes, buttons, media handling, owner commands | A bot token |
+| **WhatsApp** | ✅ ⚙️ ⏳ | Cloud API webhook, sending, media, template and delivery-status handling | A configured WhatsApp Business account, approved templates where required, valid Meta credentials. Live production readiness is deployment-specific. |
+| **M-PESA STK (Daraja)** | ✅ 🧪 ⚙️ | STK initiation, callback handling, reconciliation, payment-state checks | Safaricom approval and production credentials for each participating business. The example config defaults to sandbox. |
+| **Manual M-PESA / Airtel Money** | ✅ | Per-salon till or phone destinations, customer instructions, owner-reviewed payment claims | Nothing external. The customer pays the salon directly, RemboAI does not verify the transfer, and the owner confirms the claim. There is no Airtel payment API integration. |
+| **Voice transcription (ASR)** | ✅ ⚙️ | Calls a configured ASR endpoint. [`deploy/modal_asr.py`](deploy/modal_asr.py) deploys Meta's open-source Omnilingual ASR on Modal. | An ASR endpoint and credentials |
+| **Vision (photos, receipts)** | ✅ ⚙️ | Uses the configured vision-capable model endpoint | A vision-capable model endpoint |
+| **RemboAI Glance** | ✅ ⏳ | Backend pairing, session, case, draft, reply, and resolution APIs | The separate Even Realities client ([remboai-glance](https://github.com/Greatman62k/remboai-glance)), plus HTTPS staging acceptance (see [Glance](#remboai-glance)) |
 
-Requirements: Docker with the Compose plugin. Python 3.13 is used by the application image. For a local application instance, copy the example environment file and set the database and Redis URLs. Provider credentials are needed only for the integrations you want to exercise.
+---
+
+## How it works
+
+### System architecture
+
+```mermaid
+flowchart TD
+    subgraph Channels
+        TG["Telegram"]
+        WA["WhatsApp Cloud API"]
+        GL["Glance client<br/>(separate repo)"]
+    end
+
+    subgraph App["FastAPI application"]
+        WH["Webhooks and adapters<br/>signature and secret checks"]
+        AG["Assistant<br/>language understanding and tool proposals"]
+        SV["Application services<br/>booking, payment, handoff, outbox"]
+        GA["Glance API<br/>/api/v1/glance"]
+        WK["Workers<br/>reminders and payments"]
+    end
+
+    PG[("PostgreSQL<br/>business data and constraints")]
+    RD[("Redis<br/>rate limits and coordination")]
+    LLM["Model provider"]
+    ASR["ASR provider"]
+    MP["Safaricom Daraja"]
+
+    TG --> WH
+    WA --> WH
+    GL --> GA
+    WH --> AG
+    AG <--> LLM
+    AG -->|"proposes action"| SV
+    GA --> SV
+    SV --> PG
+    SV --> RD
+    SV <--> MP
+    WK --> SV
+    WH -.->|"voice notes"| ASR
+    GA -.->|"transcription"| ASR
+
+    classDef channel fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
+    classDef service fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
+    classDef storage fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
+    classDef model fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
+    classDef payment fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
+    class TG,WA,GL channel
+    class WH,AG,SV,GA,WK service
+    class PG,RD storage
+    class LLM,ASR model
+    class MP payment
+    style Channels fill:#F6F8FC,stroke:#9AAAC0,color:#24364B
+    style App fill:#F0F8F2,stroke:#5C9C70,color:#173821
+```
+
+**Who owns what**
+
+- The **application** owns booking and payment state. The model can interpret a message and propose a tool action; services validate and execute the change.
+- If model calls are unavailable or rejected, deterministic flows remain available for supported tasks.
+- **PostgreSQL** stores business data and enforces key invariants.
+- **Redis** handles rate limits and short-lived coordination.
+- **Caddy** terminates HTTPS in the supplied deployment configuration.
+- Model output is never authoritative booking or payment evidence. Application code matches suggested services against the salon menu, checks availability, applies booking rules, and leaves manual payment confirmation to the owner. RemboAI does not claim a model can confirm a transfer or settle money.
+
+### Booking flow
+
+```mermaid
+flowchart TD
+    A["Customer message<br/>text, voice note, or image"] --> B["Webhook verified"]
+    B --> C{"Needs a person?<br/>sensitive, ambiguous, or escalated"}
+    C -->|"Yes"| H["Create salon-scoped handoff<br/>pause assistant for this case"]
+    C -->|"No"| D["Assistant interprets request<br/>or deterministic flow runs"]
+    D --> E["Resolve salon and match<br/>service against menu"]
+    E --> F["Check schedule and availability"]
+    F -->|"No slot"| G["Offer alternatives<br/>or join waitlist"]
+    F -->|"Slot free"| I["Create time-limited hold<br/>or booking per payment flow"]
+    I --> J{"Payment flow"}
+    J -->|"M-PESA STK"| K["STK prompt sent"]
+    J -->|"Manual M-PESA or Airtel"| L["Customer pays salon directly<br/>and sends claim"]
+    K --> M["Daraja callback and<br/>reconciliation"]
+    L --> N["Owner reviews claim<br/>and confirms"]
+    M --> O["Booking confirmed"]
+    N --> O
+    O --> P["Reminder worker<br/>sends reminders"]
+    O -.->|"later cancellation"| Q["Slot released to waitlist"]
+
+    classDef message fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
+    classDef decision fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
+    classDef owner fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
+    classDef validated fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
+    classDef payment fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
+    class A,B message
+    class C,J decision
+    class H,N owner
+    class D,E,F,I,O,P validated
+    class G,Q message
+    class K,L,M payment
+```
+
+PostgreSQL prevents overlapping active bookings for a stylist, so two customers cannot hold the same slot even if their messages arrive at the same moment.
+
+### Owner escalation flow
+
+```mermaid
+flowchart LR
+    A["Conversation needs<br/>a person"] --> B["Handoff recorded<br/>scoped to the salon"]
+    B --> C["Ordinary assistant flow<br/>paused for this case"]
+    C --> D["Owner reviews<br/>customer-visible context"]
+    D --> E["Telegram or<br/>WhatsApp"]
+    D --> F["Glance API"]
+    E --> G["Owner replies"]
+    F --> H["Draft, then exact-text approval"]
+    H --> I["Reply and outbox record<br/>persisted together"]
+    G --> J["Reply dispatched"]
+    I --> J
+    J --> K["Owner resolves case<br/>shared case service"]
+
+    classDef handoff fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
+    classDef owner fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
+    classDef channel fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
+    classDef approval fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
+    class A,B,C handoff
+    class D,J owner
+    class E channel
+    class F,H,I approval
+    class G channel
+```
+
+Provider submission is not treated as delivery confirmation. Resolving a case does not change payment state.
+
+---
+
+## Quick start
+
+**Requirements:** Docker with the Compose plugin. The application image uses Python 3.13.
 
 ```bash
 cp .env.example .env
@@ -98,17 +231,28 @@ docker compose ps
 docker compose logs -f app
 ```
 
-The root Compose file starts PostgreSQL, Redis, and the API. The application applies pending migrations during startup. The local database and Redis use named volumes; `docker compose down` stops the services while preserving their data. Set at least `LLM_API_KEY` to use the configured model endpoint. Add channel credentials only for the channels being exercised.
+The root Compose file starts PostgreSQL, Redis, and the API. Pending migrations are applied at startup. Data lives in named volumes, so `docker compose down` stops services but keeps your data.
 
-The optional diagnostics command checks configured services and may make provider requests:
+**Minimum configuration**
+
+| To do this | Set |
+|---|---|
+| Start the app | `DATABASE_URL` and `REDIS_URL` (check that `.env` matches the Compose services) |
+| Use the model | `LLM_API_KEY` |
+| Chat through Telegram | `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_MODE` for webhook or polling |
+| Try WhatsApp, M-PESA, or voice | The matching variables in [Configuration](#configuration) |
+
+Add channel credentials only for the channels you want to exercise.
+
+**Diagnostics.** This checks configured services and may make real provider requests:
 
 ```bash
 docker compose exec app python scripts/doctor.py
 ```
 
-### Regression tests
+### Run the regression tests
 
-The Docker test Compose file starts isolated PostgreSQL and Redis services and runs the test suite against them. It does not use the application `.env` or production databases.
+The test Compose file starts isolated PostgreSQL and Redis services. It does not use your `.env` or any production database.
 
 ```bash
 if docker compose -f docker-compose.test.yml -p remboai-tests up --build --abort-on-container-exit --exit-code-from test test; then
@@ -120,57 +264,221 @@ docker compose -f docker-compose.test.yml -p remboai-tests down
 exit "$test_status"
 ```
 
-The current suite covers service, database, API, Telegram, WhatsApp parsing, payment, handoff, Glance, and staging-seeder behavior. Test totals change as the project evolves; use the output from the run you perform rather than a fixed badge count.
+The suite covers service, database, API, Telegram, WhatsApp parsing, payment, handoff, Glance, and staging-seeder behavior. Test counts change as the project evolves, so rely on the output of your own run.
+
+---
 
 ## Configuration
 
-The root [`.env.example`](.env.example) lists application settings. Common variables include:
+All settings are listed in [`.env.example`](.env.example). Common variables:
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL`, `REDIS_URL` | Backend-only PostgreSQL and Redis connection strings |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `AGENT_MODE` | Model endpoint and assistant mode |
-| `LLM_FALLBACK_*` | Optional secondary model endpoint; empty by default |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_SECRET` | Telegram channel configuration |
-| `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `WA_ACCESS_TOKEN`, `GRAPH_VERSION` | WhatsApp Cloud API configuration |
-| `ASR_URL`, `ASR_TOKEN`, `ASR_PROXY_KEY`, `ASR_PROXY_SECRET` | Optional speech-service endpoint and credentials |
-| `MPESA_ENV`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_PASSKEY` | Daraja environment and credentials |
-| `TOKEN_ENCRYPTION_KEY`, `OPS_API_KEY` | Sensitive token encryption and operations access |
+| Variable | Purpose | Required? | Default |
+|---|---|---|---|
+| `DATABASE_URL`, `REDIS_URL` | Backend-only PostgreSQL and Redis connections | Yes | none |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Model endpoint. Provider and model defaults are in [`app/config.py`](app/config.py) (Meta Model API). | `LLM_API_KEY` for model use | see `app/config.py` |
+| `AGENT_MODE` | Enables the tool-using assistant. Model calls stay bounded by application policy and validated tools. | No | **Off** in the application if unset. **On** in `.env.example`. |
+| `LLM_FALLBACK_*` | Optional secondary model endpoint | No | Empty (no fallback) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_SECRET` | Telegram channel | If using Telegram | none |
+| `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `WA_ACCESS_TOKEN`, `GRAPH_VERSION` | WhatsApp Cloud API | If using WhatsApp | none |
+| `ASR_URL`, `ASR_TOKEN`, `ASR_PROXY_KEY`, `ASR_PROXY_SECRET` | Speech-to-text endpoint and credentials | If using voice | none |
+| `MPESA_ENV`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_PASSKEY` | Daraja environment and credentials | If using STK | `sandbox` in `.env.example` |
+| `TOKEN_ENCRYPTION_KEY`, `OPS_API_KEY` | Sensitive-token encryption and operations access | For production | none |
+| `GLANCE_ENABLED` | Glance feature flag | No | `false` |
+| `GLANCE_PAIRING_HMAC_KEYRING`, `GLANCE_PAIRING_HMAC_ACTIVE_VERSION` | Versioned server-side pairing-code HMAC keys | If Glance is enabled | none. The app fails startup if invalid. |
+| `GLANCE_CORS_ORIGINS`, `GLANCE_CORS_WILDCARD_BEARER` | Exact client origins, and an optional bearer-only wildcard fallback | If Glance is enabled | none |
+| `GLANCE_SESSION_TTL_SECONDS` | Absolute paired-session lifetime | No | 7 days |
+| `GLANCE_READ_LIMIT_PER_MINUTE`, `GLANCE_WRITE_LIMIT_PER_MINUTE`, `GLANCE_TRANSCRIPTION_LIMIT_PER_MINUTE` | Per-session request quotas | No | 30, 20, and 6 per minute |
+| `GLANCE_EXCHANGE_*`, `GLANCE_PAIRING_GENERATION_*` | Pairing exchange and code-generation rate-limit windows and budgets | No | see `.env.example` |
 
-Never commit `.env` files or put provider credentials, database URLs, operations keys, or Glance HMAC secrets in the client or static site. Keep Glance pairing keys and exact CORS origins in the private server environment. The staging-only environment template is [`deploy/.env.glance-staging.example`](deploy/.env.glance-staging.example).
+> **Warning**
+> Never commit `.env` files. Never put provider credentials, database URLs, operations keys, or Glance HMAC secrets in the client or the static site. The staging-only template is [`deploy/.env.glance-staging.example`](deploy/.env.glance-staging.example).
+
+---
+
+## RemboAI Glance
+
+Glance lets a paired salon owner inspect and manage escalated cases from a separate Even Realities client. This repository contains the **backend only**. The client lives in the separate [**remboai-glance**](https://github.com/Greatman62k/remboai-glance) repository.
+
+```mermaid
+sequenceDiagram
+    box rgb(240, 234, 248) Owner
+    participant O as Owner (Telegram)
+    end
+    box rgb(231, 245, 236) RemboAI backend
+    participant B as RemboAI backend
+    end
+    box rgb(234, 241, 251) Glance
+    participant G as Glance client
+    end
+
+    O->>B: Request pairing code
+    B-->>O: Short-lived code
+    O->>G: Enter code
+    G->>B: Exchange code for session
+    B-->>G: Opaque bearer session
+    loop Each request
+        G->>B: Bearer request
+        B->>B: Revalidate session and owner-to-salon access
+        B-->>G: Inbox, attention feed, schedule, case context
+    end
+    G->>B: Approve exact-text reply
+    B->>B: Persist reply and outbox record
+    B-->>G: Reply status
+```
+
+**At a glance**
+
+- Off by default (`GLANCE_ENABLED=false`). The API is registered under `/api/v1/glance`.
+- Owners can ask naturally in their authenticated Telegram owner chat to pair Glance. When that bot maps to one eligible salon, the bot asks for plain yes/no confirmation; when it is shared across several of the owner's salons, the owner names the business first and then confirms yes/no. Pairing never silently chooses a default salon. Every bearer request revalidates the session and current owner-to-salon access.
+- Owners can list and revoke paired devices from Telegram with `/glance devices`.
+- Responses are `Cache-Control: no-store`.
+- Migrations 047 to 049 add the Glance data model.
+- The app **fails startup** if Glance is enabled without the required security settings.
+
+**Further reading**
+
+- [Day 1 contract findings](docs/glance-day1-findings.md)
+- [Glance display copy](docs/glance.md)
+- [Staging and deployment instructions](docs/DEPLOY.md)
+- [Complete v6 workflow](RemboAI_Glance_End-to-End_Workflow_v6.md), a project-planning document and not evidence that deployment or client checks have passed
+
+**Status.** Backend write workflows and synthetic staging tools are in place (a staging Compose file, a config example, and a synthetic seeder). No staging host is configured in this checkout, so the end-to-end HTTPS workflow and packaged Even Hub WebView CORS are not yet accepted. See [Known limits](#known-limits).
+
+---
 
 ## Database and migrations
 
-On application startup, [`app/db.py`](app/db.py) acquires a migration lock, applies unapplied `migrations/*.sql` files in filename order, and records each completed migration in `schema_migrations`. Each migration runs in a transaction. Do not edit or reorder an already-applied migration; add a new numbered migration for schema changes. The migration runner currently includes migrations 001 through 048.
+On startup, [`app/db.py`](app/db.py) takes a migration lock, applies unapplied `migrations/*.sql` files in filename order, and records each in `schema_migrations`. Each migration runs in its own transaction.
+
+- Do **not** edit or reorder an already-applied migration. Add a new numbered one instead.
+- Take a database backup before deploying a release that includes new migrations.
+
+---
 
 ## Deployment and operations
 
-The production stack is defined in [`deploy/docker-compose.prod.yml`](deploy/docker-compose.prod.yml). It runs Caddy, the API, PostgreSQL, and Redis on a private Compose network; only Caddy publishes HTTP and HTTPS. PostgreSQL and Redis are not published to the host. Glance defaults off and can be enabled through the private environment file; the application validates its required keyring and exact CORS origin before startup.
+The production stack is in [`deploy/docker-compose.prod.yml`](deploy/docker-compose.prod.yml):
 
-See [`docs/DEPLOY.md`](docs/DEPLOY.md) and [`deploy/PRODUCTION.md`](deploy/PRODUCTION.md) before deploying. Production operation requires a secured host, DNS, firewall rules, backups, private environment files, and provider-side webhook configuration. The separate [`deploy/docker-compose.staging.yml`](deploy/docker-compose.staging.yml) uses its own database and Redis services and must run only on a dedicated staging host with synthetic records and staging-only credentials. No staging hostname is configured in this repository.
+```mermaid
+flowchart LR
+    NET(("Internet")) -->|"80 / 443"| CD["Caddy<br/>HTTPS"]
+    subgraph PRIV["Private Compose network"]
+        CD --> API["FastAPI API"]
+        API --> PG[("PostgreSQL")]
+        API --> RD[("Redis")]
+    end
+
+    classDef public fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
+    classDef edge fill:#E6F0FA,stroke:#527DA8,color:#18344F,stroke-width:1px
+    classDef service fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
+    classDef data fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
+    class NET public
+    class CD edge
+    class API service
+    class PG,RD data
+    style PRIV fill:#F0F8F2,stroke:#5C9C70,color:#173821
+```
+
+Only Caddy publishes ports. PostgreSQL and Redis are not published to the host. Glance defaults off and can be enabled through the private environment file once the HMAC keyring and exact CORS origin are set.
+
+Production operation requires a secured host, DNS, firewall rules, backups, private environment files, and provider-side webhook configuration. Read [`docs/DEPLOY.md`](docs/DEPLOY.md) and [`deploy/PRODUCTION.md`](deploy/PRODUCTION.md) before deploying.
+
+The separate [`deploy/docker-compose.staging.yml`](deploy/docker-compose.staging.yml) uses its own database and Redis. Run it only on a dedicated staging host with synthetic records and staging-only credentials. No staging hostname is configured in this repository.
+
+---
 
 ## Security and data handling
 
-- PostgreSQL and Redis are backend services and are not exposed by the supplied production Compose network.
-- Webhook signatures and secrets are checked by the server. Operational endpoints require the operations key and must not be exposed to the Glance client.
-- Booking, payment, and handoff queries use salon-scoped records and database constraints for critical invariants.
-- Glance uses short-lived pairing codes, HMAC-protected pairing-code storage, opaque hashed bearer sessions, and current owner-to-salon checks. Its API has its own authorization; CORS is not authentication.
-- Customer messages sent through model-assisted flows are processed by the configured model provider. Voice and image requests are sent to their configured services. Operational trace and record-retention policies vary by record type and configuration; review them and provider terms before operating on real customer data.
-- Keep credentials in private server-side environment files or a secret manager. Do not put them in source, demo fixtures, the static website, or a frontend bundle.
+- PostgreSQL and Redis are backend-only and are not exposed by the production Compose network.
+- The server checks webhook signatures and secrets. Operational endpoints require the operations key and must never be exposed to the Glance client.
+- Booking, payment, and handoff queries are salon-scoped, and critical invariants are enforced by database constraints.
+- Glance uses short-lived pairing codes, HMAC-protected pairing-code storage, opaque hashed bearer sessions, and current owner-to-salon checks. Its authorization is independent of CORS, and CORS is not authentication.
+- Keep credentials in private server-side environment files or a secret manager, never in source, demo fixtures, the static website, or a frontend bundle.
 
-## Current limits and next work
+**Customer data and third parties.** Customer messages in model-assisted flows are processed by the configured model provider. Voice and image requests go to their configured services. Trace and retention policies vary by record type and configuration. Before operating on real customer data, review those settings and each provider's terms. Operators in Kenya should also consider their obligations under the Data Protection Act, 2019, including those for processing personal data with providers outside Kenya, and get legal advice where needed.
 
-- WhatsApp code requires a verified, configured business account and any needed message templates; live acceptance is deployment-specific.
-- M-PESA STK defaults to sandbox. Production STK depends on provider approval. Manual M-PESA and Airtel Money claims require owner verification.
-- This repository does not announce a managed hosting service or publish hosted-service pricing.
-- Glance backend write workflows and synthetic staging tools are present, while a real isolated HTTPS staging run and packaged WebView CORS acceptance remain outstanding.
-- Glance transcription is implemented through the existing ASR service; physical G2 microphone, real provider, packaged WebView CORS, and locked-phone acceptance remain unverified.
-- Evaluation corpora in [`docs/AGENT_EVAL.md`](docs/AGENT_EVAL.md) and [`docs/AGENT_EVAL_V2.md`](docs/AGENT_EVAL_V2.md) are engineering checks, not broad production quality guarantees.
+**Reporting vulnerabilities.** Please report security issues privately instead of opening a public issue.
+<!-- TODO: add a security contact or link to SECURITY.md -->
 
-## Development and contribution
+---
 
-Follow the existing service and migration patterns, add focused regression coverage for behavior changes, and run the relevant Docker/PostgreSQL/Redis tests before proposing a change. The product and integration status in documentation should distinguish source-code support from provider configuration and live deployment verification.
+## Known limits
+
+- **WhatsApp:** needs a verified, configured business account and any required message templates. Live acceptance is deployment-specific.
+- **M-PESA:** STK defaults to sandbox. Production STK depends on Safaricom approval. Manual M-PESA and Airtel Money claims always need owner verification.
+- **Glance:** a real isolated HTTPS staging run and packaged WebView CORS acceptance are outstanding. Glance transcription runs through the existing ASR service, but physical G2 microphone, real provider, packaged WebView CORS, and locked-phone acceptance are unverified.
+- **Hosting:** this repository does not announce a managed hosting service or publish pricing.
+- **Evaluation:** the corpora in [`docs/AGENT_EVAL.md`](docs/AGENT_EVAL.md) and [`docs/AGENT_EVAL_V2.md`](docs/AGENT_EVAL_V2.md) are engineering checks, not broad production quality guarantees.
+
+---
+
+## Repository layout
+
+The overview below is generated from this checkout's maintained project map. It lists key paths, not every source file.
+
+<!-- repository-tree:start -->
+```text
+remboai/
+├── app/
+│   ├── agent/
+│   ├── ai/
+│   ├── channels/
+│   ├── glance_api.py
+│   └── main.py
+├── config/
+│   └── remboai_agent_policy.json
+├── deploy/
+│   ├── Caddyfile
+│   ├── docker-compose.prod.yml
+│   └── docker-compose.staging.yml
+├── docs/
+│   ├── DEPLOY.md
+│   └── glance.md
+├── migrations/
+├── scripts/
+│   ├── doctor.py
+│   ├── render_repo_tree.py
+│   └── seed_glance_staging.py
+├── site/
+├── tests/
+├── .env.example
+├── CHANGELOG.md
+├── Dockerfile
+├── docker-compose.test.yml
+├── docker-compose.yml
+├── LICENSE
+└── requirements.txt
+```
+<!-- repository-tree:end -->
+
+Regenerate or validate this block after changing the project map:
+
+```bash
+python scripts/render_repo_tree.py --write
+python scripts/render_repo_tree.py --check
+```
+
+---
+
+## Technology
+
+- Python 3.13, FastAPI, Pydantic, async HTTP clients
+- PostgreSQL 16 with ordered SQL migrations and `asyncpg`
+- Redis 7 for rate limiting and short-lived coordination
+- Docker Compose for local, test, production, and isolated staging setups, with Caddy for HTTPS
+- Integrations: Meta Model API (or any compatible endpoint), Telegram Bot API, WhatsApp Cloud API, Safaricom Daraja, and an optional Modal ASR endpoint
+
+---
+
+## Contributing
+
+1. Follow the existing service and migration patterns.
+2. Add focused regression tests for any behavior change.
+3. Run the relevant Docker, PostgreSQL, and Redis tests before opening a pull request.
+4. When you change documentation, keep **source-code support** distinct from **provider configuration** and **live deployment verification**.
+
+---
 
 ## License
 
-RemboAI is distributed under the MIT License; see [`LICENSE`](LICENSE).
+RemboAI is distributed under the [MIT License](LICENSE). The license file is also linked from the badge at the top of this README.

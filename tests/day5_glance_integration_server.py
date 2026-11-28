@@ -150,14 +150,9 @@ async def seed_and_serve() -> None:
         ZoneInfo("UTC"),
         datetime.now(timezone.utc),
     )
-    keyboard = outside.tg[-1]["reply_markup"]["inline_keyboard"]
-    selection = next(
-        button["callback_data"]
-        for row in keyboard
-        for button in row
-        if salon_id in button["callback_data"]
-    )
-    assert await owner.handle_tap(app.state.ctx, salon_row, OWNER, selection)
+    assert "Reply yes to create it or no to cancel" in outside.tg[-1]["text"]
+    assert "reply_markup" not in outside.tg[-1]
+    assert await owner.handle_glance_pairing_reply(app.state.ctx, OWNER, BOT_ID, "yes")
     pairing_text = outside.tg[-1]["text"]
     code_match = re.search(r"Code: ([0-9A-HJKMNP-TV-Z]{12})", pairing_text)
     assert code_match, "mock Telegram pairing response did not contain the expected code"

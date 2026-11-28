@@ -1,8 +1,31 @@
 # RemboAI Glance
 
-RemboAI Glance is the owner escalation companion for Even Realities G2. It brings open customer handoffs from the RemboAI booking receptionist to a glanceable display, with the paired phone application used for full context review and exact-text reply editing.
+RemboAI Glance is the owner operations companion for Even Realities G2. It brings customer escalations and selected owner work from RemboAI to the glasses. The normal workflow is designed for G2 controls; the paired phone supports pairing, recovery, device administration, and optional long-form editing.
 
-The RemboAI backend implements paired owner sessions, a salon-scoped owner attention feed, the open-case inbox and case context, AI and manual drafts, reply approval and status, and safe case resolution. The companion client is maintained separately. End-to-end HTTPS staging and packaged Even Hub WebView acceptance have not yet been completed, so these capabilities should not be presented as a live service.
+The backend provides paired owner sessions, a salon-scoped owner-attention feed, open-case inbox and context, AI and manual drafts, revision, transcription, exact-text approval, reply status, and guarded case resolution. Approved replies enter the durable outbox; provider submission is not treated as delivery confirmation. The companion client is maintained separately. End-to-end HTTPS staging and packaged Even Hub WebView acceptance have not yet been completed, so these capabilities should not be presented as a live service.
+
+## API surface
+
+All routes use the `/api/v1/glance` prefix. Owners can ask naturally in their authenticated Telegram owner chat to pair Glance. If the bot maps to one eligible salon, it asks for a plain yes/no confirmation before issuing the five-minute one-time code. If the bot is shared across several of the owner's salons, it asks the owner to name the business, then asks yes/no for that target; it never silently selects a default salon. The phone app exchanges that code for a session. All other routes require a current bearer session and revalidate owner-to-salon access.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /pairing/exchange` | Exchange a pairing code for a session. |
+| `DELETE /sessions/current` | Revoke the current session. The Telegram owner can also list and revoke devices with `/glance devices`. |
+| `GET /attention` | Read a bounded, prioritized feed of durable owner work. |
+| `GET /inbox` | Read open customer escalations. |
+| `GET /schedule` | Read active bookings for a salon-local day. |
+| `GET /cases/{case_id}` | Read salon-scoped customer-visible context and latest reply details. |
+| `GET /cases/{case_id}/status` | Read case version, status, and latest reply state without downloading the timeline. |
+| `POST /cases/{case_id}/drafts` | Generate a persisted AI draft. |
+| `POST /cases/{case_id}/drafts/manual` | Persist an owner-authored draft. |
+| `POST /cases/{case_id}/drafts/{draft_id}/revise` | Revise an eligible draft using the owner's instruction. |
+| `POST /transcriptions` | Transcribe bounded raw PCM through the existing server-side ASR service. |
+| `POST /cases/{case_id}/replies` | Approve exact text into the durable outbox. |
+| `GET /replies/{reply_id}` | Read salon-scoped outbox status. |
+| `POST /cases/{case_id}/resolve` | Resolve through the shared guarded handoff service. |
+
+Inbox and schedule support ETag revalidation for the client's in-memory cache. Glance responses still use `Cache-Control: no-store`; ETags do not authorize a request or bypass read quotas.
 
 ## Owner attention feed
 

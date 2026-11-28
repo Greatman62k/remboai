@@ -12,7 +12,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from .names import LABEL, S_LABEL
-from . import agent, binding, guard, handoffs, locks, mpesa, onboarding_chat, owner, payments, platform, screen, smalltalk, waitlist
+from . import agent, binding, guard, handoffs, locks, mpesa, onboarding_chat, owner, payments, platform, screen, smalltalk, waitlist, walk_ins
 from .availability import DAY_KEYS
 from .booking_flow import (
     _book,
@@ -253,7 +253,7 @@ async def _customer_has_selected_salon(ctx, msg: Message, salon: dict, linked: b
 
 async def _owned_channel_salons(ctx, sender: str, phone_number_id: str, selector: str | None = None) -> list[dict]:
     rows = await ctx.pool.fetch(
-        "SELECT id::text, name, slug, wa_phone_number_id, wa_access_token, timezone, open_hours, deposit_kes, owner_wa_id, tg_bot_id "
+        "SELECT id::text, name, slug, wa_phone_number_id, wa_access_token, timezone, open_hours, walk_in_policy, deposit_kes, owner_wa_id, tg_bot_id "
         "FROM salons WHERE active AND owner_wa_id=$1 AND (wa_phone_number_id=$2 OR tg_bot_id=$2) "
         "AND ($3::text IS NULL OR lower(slug)=lower($3)) ORDER BY created_at, id",
         sender, phone_number_id, selector,
@@ -270,7 +270,7 @@ async def _platform_owner_action_tap(ctx, msg: Message) -> bool:
     if action == "availability":
         row = await ctx.pool.fetchrow(
             "SELECT s.id::text, s.name, s.slug, s.wa_phone_number_id, s.wa_access_token, s.timezone, "
-            "s.open_hours, s.deposit_kes, s.owner_wa_id, s.tg_bot_id "
+            "s.open_hours, s.walk_in_policy, s.deposit_kes, s.owner_wa_id, s.tg_bot_id "
             "FROM bookings b JOIN salons s ON s.id=b.salon_id "
             "WHERE b.id=$1::uuid AND s.owner_wa_id=$2 AND (s.wa_phone_number_id=$3 OR s.tg_bot_id=$3)",
             object_id, msg.sender, msg.phone_number_id,
@@ -278,7 +278,7 @@ async def _platform_owner_action_tap(ctx, msg: Message) -> bool:
     else:
         row = await ctx.pool.fetchrow(
             "SELECT s.id::text, s.name, s.slug, s.wa_phone_number_id, s.wa_access_token, s.timezone, "
-            "s.open_hours, s.deposit_kes, s.owner_wa_id, s.tg_bot_id "
+            "s.open_hours, s.walk_in_policy, s.deposit_kes, s.owner_wa_id, s.tg_bot_id "
             "FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN salons s ON s.id=b.salon_id "
             "WHERE p.id=$1::uuid AND s.owner_wa_id=$2 AND (s.wa_phone_number_id=$3 OR s.tg_bot_id=$3)",
             object_id, msg.sender, msg.phone_number_id,
@@ -380,9 +380,43 @@ async def _replay_aware_state(ctx, salon_id: str, msg: Message, st: dict) -> dic
     return restored
 
 
+async def _handle_walk_in_question(ctx, salon: dict, msg: Message, chat: Chat, text: str,
+                                   client: dict | None = None, state: dict | None = None,
+                                   *, state_replayed: bool = False,
+                                   user_message_recorded: bool = False) -> bool:
+    intent = walk_ins.classify_question(text)
+    if intent is None:
+        return False
+    if client is None or state is None:
+        client, state = await _load(ctx, salon["id"], msg.sender, msg.name)
+    if not state_replayed:
+        state = await _replay_aware_state(ctx, salon["id"], msg, state)
+
+    # A resolved case may leave the old pause marker behind in conversation state.
+    if state.get("state") == "handoff":
+        state = {key: value for key, value in state.items() if key not in ("state", "category")}
+    lang = smalltalk.language(text, client.get("lang") or "en")
+    policy = walk_ins.normalize_policy(salon.get("walk_in_policy"))
+    response = walk_ins.customer_reply(policy, lang) if intent == "policy" else None
+    if response is not None:
+        if not user_message_recorded:
+            state.setdefault("history", []).append({
+                "role": "user", "text": text,
+                "ts": datetime.now(ZoneInfo(salon["timezone"])).isoformat(),
+            })
+        await _reply(ctx, salon["id"], msg.sender, state, chat, response)
+        return True
+
+    category = "walk_in_availability" if intent == "availability" else "walk_in_policy"
+    await guard.hand_off(ctx, salon, client, lang, category, text)
+    handoff_state = {**state, "state": "handoff", "category": category}
+    await _reply(ctx, salon["id"], msg.sender, handoff_state, chat, guard.reply_for(category, lang))
+    return True
+
+
 async def _salon_row(ctx, salon_id: str) -> dict | None:
     row = await ctx.pool.fetchrow(
-        "SELECT id::text, " + LABEL + " AS name, wa_phone_number_id, wa_access_token, timezone, open_hours, deposit_kes, owner_wa_id FROM salons WHERE id=$1::uuid AND active",
+        "SELECT id::text, " + LABEL + " AS name, wa_phone_number_id, wa_access_token, timezone, open_hours, walk_in_policy, deposit_kes, owner_wa_id FROM salons WHERE id=$1::uuid AND active",
         salon_id)
     if row is None:
         return None
@@ -560,6 +594,25 @@ async def _handle(ctx, msg: Message) -> None:
     explicit_owner_route = False
     platform_owner_route = False
 
+    # Resolve Glance pairing against the incoming Telegram owner/bot context
+    # before ordinary salon routing can fall back to the bot's default salon.
+    if msg.kind == "text" and msg.sender.startswith("tg:"):
+        pairing_text = msg.text or ""
+        pairing_selector = None
+        owner_request = platform.owner_request(pairing_text)
+        if owner_request is not None:
+            pairing_selector, routed_text = owner_request
+            pairing_text = routed_text
+        if pairing_text and await owner.handle_glance_pairing_reply(
+                ctx, msg.sender, msg.phone_number_id, pairing_text,
+                salon_selector=pairing_selector):
+            return
+        if pairing_text and owner.is_glance_pairing_request(pairing_text):
+            if await owner.handle_glance_pairing_request(
+                    ctx, msg.sender, msg.phone_number_id, pairing_text,
+                    salon_selector=pairing_selector):
+                return
+
     if platform_sender:
         if await _platform_owner_action_tap(ctx, msg):
             return
@@ -637,7 +690,7 @@ async def _handle(ctx, msg: Message) -> None:
             explicit_owner_route = True
         else:
             salon = await ctx.pool.fetchrow(
-                "SELECT id::text, name, wa_phone_number_id, wa_access_token, timezone, open_hours, deposit_kes, owner_wa_id, tg_bot_id "
+                "SELECT id::text, name, wa_phone_number_id, wa_access_token, timezone, open_hours, walk_in_policy, deposit_kes, owner_wa_id, tg_bot_id "
                 "FROM salons WHERE (wa_phone_number_id=$1 OR tg_bot_id=$1) AND active ORDER BY created_at, id LIMIT 1",
                 msg.phone_number_id)
             if salon is None:
@@ -676,6 +729,12 @@ async def _handle(ctx, msg: Message) -> None:
     if owner_mode and msg.kind == "text" and guard.injection(msg.text or ""):
         await guard.strike(ctx.pool, msg.sender, "owner_agent_injection")
         await chat.text(t(smalltalk.language(msg.text or "", "en"), "owner_unrecognized"))
+        return
+    if owner_mode and msg.kind == "text" and owner.is_conversational_glance_pairing_request(msg.text or ""):
+        # Pairing requests must reach the owner-only confirmation flow even if a
+        # stale customer/onboarding session would otherwise route this message away.
+        tz0 = ZoneInfo(salon["timezone"])
+        await owner.handle(ctx, salon, msg.sender, msg.text or "", tz0, datetime.now(tz0))
         return
     if owner_mode and msg.kind == "interactive" and msg.reply_id and await owner.handle_tap(ctx, salon, msg.sender, msg.reply_id):
         return
@@ -763,6 +822,9 @@ async def _handle(ctx, msg: Message) -> None:
     if (not owner_mode and salon_context_selected and msg.kind == "text" and
             await _handle_sensitive_text(ctx, salon, msg, chat, msg.text or "")):
         return
+    if (not owner_mode and salon_context_selected and msg.kind == "text" and
+            await _handle_walk_in_question(ctx, salon, msg, chat, msg.text or "")):
+        return
 
     if sess is not None:
         text, media = msg.text or "", ({"kind": "image"} if msg.kind == "image" else None)
@@ -782,6 +844,8 @@ async def _handle(ctx, msg: Message) -> None:
                 return
             await outbound.update_inbound_text(ctx, text)
             if not owner_mode and salon_context_selected and await _handle_sensitive_text(ctx, salon, msg, chat, text):
+                return
+            if not owner_mode and salon_context_selected and await _handle_walk_in_question(ctx, salon, msg, chat, text):
                 return
             # If the owner cancels registration or asks to book as a customer,
             # let the normal text router handle the recognised speech.
@@ -840,6 +904,8 @@ async def _handle(ctx, msg: Message) -> None:
         st = {key: value for key, value in st.items() if key not in ("state", "category")}
     if await _handle_sensitive_text(ctx, salon, msg, chat, msg.text or "", client, st):
         return
+    if await _handle_walk_in_question(ctx, salon, msg, chat, msg.text or "", client, st, state_replayed=True):
+        return
     st.setdefault("history", []).append({"role": "user", "text": msg.text or "", "ts": datetime.now(ZoneInfo(salon["timezone"])).isoformat()})
     if len(st["history"]) > guard.MAX_HISTORY * 2:
         st["history"] = st["history"][-guard.MAX_HISTORY * 2 :]
@@ -854,6 +920,9 @@ async def _handle(ctx, msg: Message) -> None:
         st["history"][-1]["text"] = heard_text
         msg = dataclasses.replace(msg, kind="text", text=heard_text, reply_id=None)
         if not owner.is_owner(salon, msg.sender) and await _handle_sensitive_text(ctx, salon, msg, chat, heard_text, client, st):
+            return
+        if not owner.is_owner(salon, msg.sender) and await _handle_walk_in_question(
+                ctx, salon, msg, chat, heard_text, client, st, state_replayed=True, user_message_recorded=True):
             return
     if guard.injection(msg.text or ""):
         log.warning("prompt-injection attempt from %s: no model call", mask(msg.sender))

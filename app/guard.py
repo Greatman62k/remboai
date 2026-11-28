@@ -36,6 +36,8 @@ _REPLIES = {
         "harassment": "I'll keep this conversation focused on bookings. I've saved your message for the business to review.",
         "privacy": "I can't share other customers' or staff members' details. I've saved your request for the business to review.",
         "human_request": "I've saved your request for the business owner to review. I'll pause booking help here for now.",
+        "walk_in_policy": "I need to confirm the business's walk-in policy. I've saved your question for the owner and paused booking help here.",
+        "walk_in_availability": "The business needs to confirm current walk-in availability. I've saved your question for the owner and paused booking help here.",
         "waiting": "Your message is saved for the business to review. Booking help is paused here for now.",
     },
     "sw": {
@@ -49,6 +51,8 @@ _REPLIES = {
         "harassment": "Mazungumzo haya yataendelea kuhusu miadi pekee. Nimehifadhi ujumbe wako ili biashara iweze kuupitia.",
         "privacy": "Siwezi kushiriki maelezo ya wateja au wafanyakazi wengine. Nimehifadhi ombi lako ili biashara ilipitie.",
         "human_request": "Nimehifadhi ombi lako ili mmiliki wa biashara alipitie. Nitasitisha msaada wa kuweka miadi kwa sasa.",
+        "walk_in_policy": "Nahitaji kuthibitisha sera ya wateja wanaokuja bila miadi. Nimehifadhi swali lako kwa mmiliki na nimesitisha msaada wa kuweka miadi hapa.",
+        "walk_in_availability": "Biashara inahitaji kuthibitisha nafasi ya sasa kwa wateja wanaokuja bila miadi. Nimehifadhi swali lako kwa mmiliki na nimesitisha msaada wa kuweka miadi hapa.",
         "waiting": "Ujumbe wako umehifadhiwa ili biashara iweze kuupitia. Msaada wa kuweka miadi umesitishwa kwa sasa.",
     },
 }

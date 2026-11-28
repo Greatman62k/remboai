@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta
 
 from app.messages import t
+from app.walk_ins import prompt_fact as walk_in_policy_fact
 
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -77,6 +78,8 @@ Services:
 {menu_lines(services, staff_by_service)}
 Opening hours:
 {hours_lines(salon.get('open_hours') or {})}
+Walk-in policy:
+{walk_in_policy_fact(salon.get('walk_in_policy'))}
 {deposit_line}
 
 HELP GUIDE

@@ -37,7 +37,8 @@ def test_platform_admin_help_and_role_are_scannable_plain_text_lists():
     assert platform.ROLE_TEXT.startswith("You are authenticated as a RemboAI platform administrator.")
     for lang in ("en", "sw"):
         owner_help = t(lang, "owner_help")
-        assert owner_help.count("\n") == 7
+        assert owner_help.count("\n") == 8
+        assert 'walkins welcome' in owner_help
         assert "\n1. " in owner_help and "\n7. " in owner_help
         assert "\n- " not in owner_help
     assert "payment pochi 0712 345 678" in t("en", "owner_help")

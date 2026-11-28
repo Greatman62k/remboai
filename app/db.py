@@ -56,7 +56,7 @@ async def _migrate_locked(con: asyncpg.Connection, directory: Path, applied_now:
 
 from .names import LABEL
 
-_SALON_SQL = "SELECT id::text AS id, " + LABEL + " AS name, wa_phone_number_id, wa_business_number, owner_wa_id, wa_access_token, timezone, deposit_kes, open_hours, tg_bot_id, active FROM salons WHERE wa_phone_number_id = $1"
+_SALON_SQL = "SELECT id::text AS id, " + LABEL + " AS name, wa_phone_number_id, wa_business_number, owner_wa_id, wa_access_token, timezone, deposit_kes, open_hours, walk_in_policy, tg_bot_id, active FROM salons WHERE wa_phone_number_id = $1"
 _salon_cache: dict[str, tuple[float, dict | None]] = {}
 
 def clear_salon_cache(phone_number_id: str | None = None) -> None:

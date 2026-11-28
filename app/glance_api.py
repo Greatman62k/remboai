@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -183,16 +184,15 @@ def _cors_headers(origin: str | None, allowed: bool, wildcard: bool) -> list[tup
     if origin and allowed:
         allow_origin = b"*" if wildcard else origin.encode("latin-1", "replace")
         headers.append((b"access-control-allow-origin", allow_origin))
-        if not wildcard:
-            headers.append((b"vary", b"Origin"))
-        headers.append((b"access-control-expose-headers", b"Retry-After, X-Request-ID"))
+        headers.append((b"vary", b"Authorization" if wildcard else b"Origin, Authorization"))
+        headers.append((b"access-control-expose-headers", b"ETag, Retry-After, X-Request-ID"))
     return headers
 
 
 class GlanceTransportMiddleware:
     """Adds request IDs/no-store and handles unauthenticated, narrow CORS preflights."""
     METHODS = {"GET", "POST", "DELETE", "OPTIONS"}
-    HEADERS = {"authorization", "content-type", "idempotency-key"}
+    HEADERS = {"authorization", "content-type", "idempotency-key", "if-none-match"}
 
     def __init__(self, app):
         self.app = app
@@ -229,9 +229,9 @@ class GlanceTransportMiddleware:
             if message.get("status") in (429, 503) and b"retry-after" not in {k.lower() for k, _ in message.get("headers", [])}:
                 extras.append((b"retry-after", b"1"))
             extras.extend(_cors_headers(origin, allowed_origin, wildcard))
-            existing = {key.lower() for key, _ in message.get("headers", [])}
-            message["headers"] = [(k, v) for k, v in message.get("headers", []) if k.lower() not in {x[0] for x in extras}]
-            message["headers"].extend((k, v) for k, v in extras if k.lower() not in existing or k in (b"x-request-id", b"cache-control"))
+            replaced = {key.lower() for key, _ in extras}
+            message["headers"] = [(k, v) for k, v in message.get("headers", []) if k.lower() not in replaced]
+            message["headers"].extend(extras)
             await send(message)
 
         if scope["method"].upper() == "OPTIONS":
@@ -250,7 +250,7 @@ class GlanceTransportMiddleware:
             preflight = _cors_headers(origin, True, wildcard)
             preflight += [
                 (b"access-control-allow-methods", b"GET, POST, DELETE, OPTIONS"),
-                (b"access-control-allow-headers", b"Authorization, Content-Type, Idempotency-Key"),
+                (b"access-control-allow-headers", b"Authorization, Content-Type, Idempotency-Key, If-None-Match"),
                 (b"access-control-max-age", b"600"),
                 (b"content-length", b"0"),
                 (b"cache-control", b"no-store"),
@@ -281,6 +281,33 @@ async def require_session(request: Request) -> glance_sessions.GlanceSession:
         await glance_sessions.check_read_quota(request.app.state.pool, request.app.state.settings, session)
     request.state.glance_session = session
     return session
+
+
+def _if_none_match_matches(value: str | None, etag: str) -> bool:
+    """Apply GET's weak comparison to a standards-shaped If-None-Match list."""
+    if not value:
+        return False
+    candidates = re.findall(r'(?:W/)?"[^"\r\n]*"|\*', value)
+    for candidate in candidates:
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == etag:
+            return True
+    return False
+
+
+def _conditional_json(request: Request, data: dict) -> Response:
+    """Serialize stable Glance read data and support authenticated conditional GETs."""
+    body = json.dumps(
+        {"data": data}, separators=(",", ":"), sort_keys=True, ensure_ascii=False, default=str,
+    ).encode("utf-8")
+    etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+    headers = {"ETag": etag, "Vary": "Authorization"}
+    if _if_none_match_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, status_code=200, media_type="application/json", headers=headers)
 
 
 async def _read_transcription_pcm(request: Request) -> bytearray:
@@ -493,7 +520,12 @@ async def get_inbox(request: Request, limit: int = Query(default=20, ge=1, le=20
         "channel": row["channel"],
         "preview": sanitize_display_text(row.get("preview"), 120),
     } for row in rows]
-    return {"data": {"items": items, "open_count": open_count, "has_more": open_count > len(items), "next_cursor": None}}
+    return _conditional_json(request, {
+        "items": items,
+        "open_count": open_count,
+        "has_more": open_count > len(items),
+        "next_cursor": None,
+    })
 
 
 @router.get("/attention")
@@ -561,14 +593,14 @@ async def get_schedule(request: Request, schedule_date: str | None = Query(defau
         "ends_at": utc_timestamp(row.get("ends_at")),
         "payment_state": row["payment_state"],
     } for row in rows]
-    return {"data": {
+    return _conditional_json(request, {
         "date": result["date"],
         "timezone": result["timezone"],
         "items": items,
         "count": len(items),
         "has_more": has_more,
         "next_offset": offset + len(items) if has_more else None,
-    }}
+    })
 
 
 @router.get("/cases/{case_id}")

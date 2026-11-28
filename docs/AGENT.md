@@ -31,6 +31,20 @@ This preflight applies only to manual M-PESA and Airtel Money destinations. Dara
 
 The customer is told to wait up to 30 minutes for manual payment verification. If that hold expires, the booking slot is released and the customer is notified, while the payment claim remains pending. Customer cancellation also leaves a submitted claim open. The owner can send `pending payments` at any time to reopen every unresolved claim, with a separate decision for each payment. A late owner confirmation restores the original booking only if it is still active and the slot is free; otherwise the verified payment enters `needs_refund` review and the customer is told not to pay again. Ops resolution records the payment as `refunded` or `closed_no_refund`, matching the review disposition so closed claims leave the unresolved inbox.
 
+## Walk-in policy and live capacity
+
+Walk-in acceptance is an owner-confirmed business fact, stored in `salons.walk_in_policy` by migration 050. Existing salons default to `unknown`; the assistant must not infer acceptance from opening hours or scheduled appointment slots.
+
+The verified salon owner can inspect or set the policy in the owner chat:
+
+- `walkins` or `walkins status` reports the current setting.
+- `walkins welcome` permits a cautious general answer: walk-ins are generally welcome, subject to availability. It does not promise a place or wait time.
+- `walkins appointments` states that the business takes appointments only.
+- `walkins owner` requires owner confirmation for policy questions.
+- `walkins clear` returns the policy to `unknown`.
+
+Recognized general policy questions may receive a deterministic response only when the saved policy permits it. A question about today's capacity, a specific time, or whether the shop can take the customer now is treated as live availability and escalated to the owner even if the general policy is `welcome`. Unknown or owner-confirmation policies are also escalated. The model prompt receives the saved policy as a fact, but it cannot turn that policy into a live capacity guarantee.
+
 ## Platform administrator assistant
 
 When `AGENT_MODE=on`, ordinary platform-admin text, including greetings, help, status questions, and short follow-ups, reaches `app/agent/platform_assistant.py`. The model can read business status/activity and aggregate totals through read-only tools. It cannot change, warn, or delete a business. Those actions remain in `app/platform.py` behind explicit commands and their confirmation rules. Platform turns are recorded in `agent_turns` with `salon_id=NULL`, joined to the full reply in `/ops/conversation-trace`, and use a sender-scoped, 30-minute conversational context that is purged with the agent retention job. With the agent disabled or unavailable, deterministic command handling and help text remain as fallbacks.

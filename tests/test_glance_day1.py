@@ -5,6 +5,7 @@ import os
 import re
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -20,6 +21,7 @@ from app.glance_sessions import (
     issue_pairing_code,
     pairing_digest,
     revoke_owner_session,
+    validate_security_settings,
 )
 from app.handoffs import create_handoff, record_customer_message, resolve_handoff
 from app.main import app
@@ -47,6 +49,14 @@ def _settings(**overrides):
     }
     values.update(overrides)
     return values
+
+
+def test_glance_read_quota_defaults_to_thirty_and_rejects_lower_security_configuration():
+    from app.config import Settings
+
+    assert Settings.model_fields["glance_read_limit_per_minute"].default == 30
+    with pytest.raises(GlanceAuthError):
+        validate_security_settings(SimpleNamespace(**_settings(glance_read_limit_per_minute=29)))
 
 
 async def _built(**overrides):
@@ -96,7 +106,7 @@ async def test_pairing_code_has_60_bit_crockford_format_and_versioned_hmac_stora
 
 @needs_db
 @pytest.mark.asyncio
-async def test_authenticated_telegram_pairing_selects_a_salon_and_never_traces_the_code(caplog):
+async def test_authenticated_telegram_pairing_confirms_current_salon_without_buttons_or_code_logging(caplog):
     from app import owner
 
     pool, outside, salon_id, settings = await _built()
@@ -107,16 +117,18 @@ async def test_authenticated_telegram_pairing_selects_a_salon_and_never_traces_t
         salon = dict(await pool.fetchrow("SELECT id::text,name,owner_wa_id,tg_bot_id FROM salons WHERE id=$1::uuid", salon_id))
         handled = await owner.handle(app.state.ctx, salon, OWNER, "glance pair", ZoneInfo("UTC"), datetime.now(timezone.utc))
         assert handled is True
-        choice = outside.tg[-1]["reply_markup"]["inline_keyboard"]
-        assert len(choice) == 2
-        selected = next(button["callback_data"] for row in choice for button in row if other in button["callback_data"])
-        assert await owner.handle_tap(app.state.ctx, salon, OWNER, selected)
+        assert "reply_markup" not in outside.tg[-1]
+        assert salon["name"] in outside.tg[-1]["text"]
+        assert "Reply yes to create the code or no to cancel" in outside.tg[-1]["text"]
+        assert await pool.fetchval("SELECT count(*) FROM glance_pairing_codes") == 0
+        assert await owner.handle_glance_pairing_reply(app.state.ctx, OWNER, "tg:111", "yes")
         sent = outside.tg[-1]["text"]
         code = re.search(r"Code: ([0-9A-HJKMNP-TV-Z]{12})", sent).group(1)
         assert "5 minutes" in sent
         assert caplog.text.find(code) == -1
         assert await pool.fetchval("SELECT 1 FROM glance_pairing_codes WHERE salon_id=$1::uuid AND code_digest=$2",
-                                   other, pairing_digest(code, bytes.fromhex(HMAC_KEY)))
+                                   salon_id, pairing_digest(code, bytes.fromhex(HMAC_KEY)))
+        assert not await pool.fetchval("SELECT EXISTS(SELECT 1 FROM glance_pairing_codes WHERE salon_id=$1::uuid)", other)
         trace_bodies = await pool.fetch("SELECT body FROM conversation_trace_replies")
         assert all(code not in (row["body"] or "") for row in trace_bodies)
     finally:
@@ -354,6 +366,56 @@ async def test_inbox_and_case_api_are_session_tenant_scoped_and_enveloped():
 
 @needs_db
 @pytest.mark.asyncio
+async def test_inbox_and_schedule_support_authenticated_conditional_gets():
+    pool, _, salon_id, settings = await _built()
+    try:
+        await _make_case(pool, salon_id, "tg:800000019", "Conditional inbox case", "Amina")
+        _, paired = await _paired(pool, settings, salon_id)
+        client = await _client()
+        headers = {"Authorization": f"Bearer {paired['access_token']}"}
+
+        inbox = await client.get(PREFIX + "/inbox?limit=20", headers=headers)
+        assert inbox.status_code == 200
+        inbox_etag = inbox.headers["etag"]
+        assert inbox.headers["cache-control"] == "no-store"
+        assert inbox.headers["vary"] == "Authorization"
+        assert inbox.json()["data"]["items"]
+
+        unchanged = await client.get(PREFIX + "/inbox?limit=20", headers=headers | {
+            "If-None-Match": f'"unrelated", W/{inbox_etag}',
+        })
+        assert unchanged.status_code == 304
+        assert unchanged.content == b""
+        assert unchanged.headers["etag"] == inbox_etag
+
+        unauthenticated = await client.get(PREFIX + "/inbox?limit=20", headers={
+            "If-None-Match": inbox_etag,
+        })
+        assert unauthenticated.status_code == 401
+
+        await _make_case(pool, salon_id, "tg:800000020", "New conditional inbox case", "Nia")
+        changed = await client.get(PREFIX + "/inbox?limit=20", headers=headers | {
+            "If-None-Match": inbox_etag,
+        })
+        assert changed.status_code == 200
+        assert changed.headers["etag"] != inbox_etag
+        assert changed.json()["data"]["open_count"] == 2
+
+        schedule = await client.get(PREFIX + "/schedule", headers=headers)
+        assert schedule.status_code == 200
+        schedule_etag = schedule.headers["etag"]
+        schedule_unchanged = await client.get(PREFIX + "/schedule", headers=headers | {
+            "If-None-Match": "*",
+        })
+        assert schedule_unchanged.status_code == 304
+        assert schedule_unchanged.headers["etag"] == schedule_etag
+        await client.aclose()
+    finally:
+        await pool.close()
+
+
+@needs_db
+@pytest.mark.asyncio
 async def test_case_context_uses_eleven_visible_event_lookahead_and_redacts_contact_details():
     pool, _, salon_id, settings = await _built()
     try:
@@ -496,7 +558,7 @@ async def test_case_status_uses_existing_per_session_read_quota():
 
 @needs_db
 @pytest.mark.asyncio
-async def test_read_session_quota_is_per_session_and_at_least_ninety_requests_per_minute():
+async def test_read_session_quota_is_per_session_and_respects_configured_limit():
     pool, _, salon_id, settings = await _built(glance_read_limit_per_minute=90)
     try:
         _, paired = await _paired(pool, settings, salon_id)
@@ -526,12 +588,13 @@ async def test_cors_preflight_is_unauthenticated_and_real_requests_still_require
         origin = {"Origin": "https://glance.test"}
         preflight = await client.options(PREFIX + "/inbox", headers=origin | {
             "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "authorization,content-type",
+            "Access-Control-Request-Headers": "authorization,content-type,if-none-match",
         })
         assert preflight.status_code == 204
         assert preflight.headers["access-control-allow-origin"] == "https://glance.test"
         assert preflight.headers["access-control-allow-methods"] == "GET, POST, DELETE, OPTIONS"
         assert "authorization" in preflight.headers["access-control-allow-headers"].lower()
+        assert "if-none-match" in preflight.headers["access-control-allow-headers"].lower()
         assert preflight.headers["access-control-max-age"] == "600"
         assert "access-control-allow-credentials" not in preflight.headers
         unauthenticated = await client.get(PREFIX + "/inbox", headers=origin)
@@ -540,7 +603,14 @@ async def test_cors_preflight_is_unauthenticated_and_real_requests_still_require
         assert "Retry-After" not in unauthenticated.headers
         authorized = await client.get(PREFIX + "/inbox", headers=origin | {"Authorization": f"Bearer {paired['access_token']}"})
         assert authorized.status_code == 200
-        assert authorized.headers["access-control-expose-headers"] == "Retry-After, X-Request-ID"
+        assert authorized.headers["access-control-expose-headers"] == "ETag, Retry-After, X-Request-ID"
+        assert authorized.headers["vary"] == "Origin, Authorization"
+        conditional = await client.get(PREFIX + "/inbox", headers=origin | {
+            "Authorization": f"Bearer {paired['access_token']}",
+            "If-None-Match": authorized.headers["etag"],
+        })
+        assert conditional.status_code == 304
+        assert conditional.headers["access-control-expose-headers"] == "ETag, Retry-After, X-Request-ID"
         rejected = await client.options(PREFIX + "/inbox", headers={
             "Origin": "https://other.test", "Access-Control-Request-Method": "GET",
             "Access-Control-Request-Headers": "authorization",

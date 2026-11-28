@@ -47,6 +47,7 @@ PENDING_PAYMENTS = re.compile(r"^\s*(pending payments?|pending deposits?|unconfi
 OWNER_LIST_PAGE = 10      # prompts sent for one 'pending payments'
 AREA = re.compile(r"^\s*(area|eneo)\b\s*(.*)$", re.I | re.S)
 _AREA_CLEAR = {"clear", "remove", "none", "delete", "futa", "ondoa"}
+WALK_INS = re.compile(r"^\s*(walk[\s-]*ins?)\b(?:\s+(.*))?$", re.I | re.S)
 TILL_TAP = re.compile(r"^till:(yes|no):([0-9a-fA-F-]{36})$")
 PAYDEST_TAP = re.compile(r"^paydest:(yes|no):([0-9a-fA-F-]{36})$")
 PAYDEST_TTL_MIN = 10
@@ -67,15 +68,37 @@ def is_owner(salon: dict, sender: str) -> bool:
     return bool(salon.get("owner_wa_id")) and salon["owner_wa_id"] == sender
 
 
+def is_conversational_glance_pairing_request(text: str) -> bool:
+    return glance_owner.is_conversational_pairing_request(text)
+
+
+def is_glance_pairing_request(text: str) -> bool:
+    return glance_owner.is_pairing_request(text)
+
+
+async def handle_glance_pairing_reply(ctx, sender: str, bot_id: str, text: str,
+                                     *, salon_selector: str | None = None) -> bool:
+    return await glance_owner.handle_pairing_reply(
+        ctx, sender, bot_id, text, salon_selector=salon_selector)
+
+
+async def handle_glance_pairing_request(ctx, sender: str, bot_id: str, text: str,
+                                       *, salon_selector: str | None = None) -> bool:
+    return await glance_owner.handle_pairing_request(
+        ctx, sender, bot_id, text, salon_selector=salon_selector)
+
+
 def is_command(text: str) -> bool:
-    """Return whether an explicit owner command must stay in its guarded code flow."""
+    """Return whether owner text must bypass the model and run in a guarded code flow."""
     if (text or "").strip().lower().strip(" ?.! ") in ("/id", "my id", "myid", "id"):
         return True
     if glance_owner.is_command(text):
         return True
+    if is_conversational_glance_pairing_request(text):
+        return True
     return any(pattern.match(text or "") for pattern in (
         KEEP, DEPOSIT, PAYMENT, PENDING_PAYMENTS, NOSHOW, CANCEL, CANCEL_WHO,
-        MOVE, LATE, BLOCK, UNBLOCK,
+        MOVE, LATE, BLOCK, UNBLOCK, WALK_INS,
     ))
 
 
@@ -291,11 +314,21 @@ async def handle(ctx, salon: dict, to: str, text: str, tz: ZoneInfo, now: dateti
         return False
     if await glance_owner.handle_command(ctx, salon, to, text):
         return True
+    if glance_owner.is_conversational_pairing_request(text) and not to.startswith("tg:"):
+        await _say(ctx, salon, to,
+                   "For security, start Glance pairing from your authenticated Telegram owner chat. "
+                   "You can ask naturally there; no command is needed.")
+        return True
+    if await glance_owner.handle_conversational_pairing_request(ctx, salon, to, text):
+        return True
     today, lang = now.date(), "sw" if SWAHILI.search(text) else "en"
     say = lambda body: _say(ctx, salon, to, body)  # noqa: E731
 
     if HELP.match(text):
         await say(t(lang, "owner_help"))
+        return True
+    if m := WALK_INS.match(text):
+        await _walk_ins_policy(ctx, salon, to, m[2] or "", lang)
         return True
     if PENDING_PAYMENTS.match(text):
         await _pending_manual_claims(ctx, salon, to, tz, lang)
@@ -565,6 +598,44 @@ async def _area(ctx, salon, to, rest: str, lang: str) -> None:
     await ctx.pool.execute("UPDATE salons SET area=$2 WHERE id=$1::uuid", salon["id"], area)
     clear_salon_cache()
     await _say(ctx, salon, to, t(lang, "owner_area_set", label=names.display(row["name"], area)))
+
+
+async def _walk_ins_policy(ctx, salon, to: str, rest: str, lang: str) -> None:
+    """Read or set the salon's owner-confirmed walk-in policy."""
+    from .db import clear_salon_cache
+    from .walk_ins import normalize_policy
+
+    choice = re.sub(r"[_-]+", " ", (rest or "").strip().casefold())
+    aliases = {
+        "welcome": "welcome", "accepted": "welcome", "accept": "welcome",
+        "appointments": "appointments_only", "appointment": "appointments_only",
+        "appointments only": "appointments_only", "bookings only": "appointments_only",
+        "owner": "owner_confirmation", "confirm": "owner_confirmation",
+        "check first": "owner_confirmation", "owner confirmation": "owner_confirmation",
+        "clear": "unknown", "unknown": "unknown", "unset": "unknown",
+        "status": "", "check": "",
+    }
+    row = await ctx.pool.fetchrow(
+        "SELECT walk_in_policy FROM salons WHERE id=$1::uuid", salon["id"])
+    current = normalize_policy(row["walk_in_policy"] if row else None)
+    if not choice or choice in ("status", "check"):
+        await _say(ctx, salon, to, t(lang, "owner_walkins_status",
+            policy=t(lang, f"walkins_{current}")))
+        return
+    policy = aliases.get(choice)
+    if policy is None:
+        await _say(ctx, salon, to, t(lang, "owner_walkins_bad"))
+        return
+    await ctx.pool.execute(
+        "UPDATE salons SET walk_in_policy=$2,walk_in_policy_updated_at=now(),walk_in_policy_updated_by=$3 "
+        "WHERE id=$1::uuid", salon["id"], policy, to,
+    )
+    clear_salon_cache()
+    if policy == "unknown":
+        await _say(ctx, salon, to, t(lang, "owner_walkins_cleared"))
+    else:
+        await _say(ctx, salon, to, t(lang, "owner_walkins_set",
+            policy=t(lang, f"walkins_{policy}")))
 
 
 async def _payment_destination(ctx, salon, to, rest: str, lang: str) -> None:

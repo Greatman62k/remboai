@@ -121,8 +121,8 @@ def validate_security_settings(settings) -> tuple[dict[int, bytes], int, int]:
     ttl = _positive(settings, "glance_session_ttl_seconds", 604800)
     if ttl < 60 or ttl > 30 * 24 * 60 * 60:
         raise GlanceAuthError("security_configuration", 503, "Glance security configuration is unavailable")
-    read_limit = _positive(settings, "glance_read_limit_per_minute", 120)
-    if read_limit < 90:
+    read_limit = _positive(settings, "glance_read_limit_per_minute", 30)
+    if read_limit < 30:
         raise GlanceAuthError("security_configuration", 503, "Glance security configuration is unavailable")
     _positive(settings, "glance_write_limit_per_minute", 20)
     _positive(settings, "glance_transcription_limit_per_minute", 6)
@@ -177,12 +177,101 @@ def _device_label(value: str) -> str:
 
 async def eligible_owner_salons(pool, owner_identity: str, bot_id: str) -> list[dict]:
     rows = await pool.fetch(
-        "SELECT id::text,name FROM salons WHERE id IS NOT NULL AND active AND owner_wa_id=$1 AND tg_bot_id=$2 "
+        "SELECT id::text,name,slug FROM salons WHERE id IS NOT NULL AND active AND owner_wa_id=$1 AND tg_bot_id=$2 "
         "ORDER BY created_at,id", owner_identity, bot_id)
     return [dict(row) for row in rows]
 
 
-async def issue_pairing_code(pool, settings, owner_identity: str, salon_id: str, bot_id: str) -> dict:
+async def create_pairing_confirmation(pool, settings, owner_identity: str, bot_id: str,
+                                      salon_id: str | None) -> dict:
+    """Create a five-minute pairing prompt, optionally bound to a selected salon."""
+    require_enabled(settings)
+    validate_security_settings(settings)
+    if not owner_identity.startswith("tg:") or not bot_id:
+        raise GlanceAuthError("owner_channel_required", 403, "Pairing is available through Telegram")
+    async with pool.acquire() as con:
+        async with con.transaction():
+            await con.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", f"glance-pair:{owner_identity}:{bot_id}")
+            salon = None
+            if salon_id is not None:
+                salon = await con.fetchrow(
+                    "SELECT id::text,name FROM salons WHERE id=$1::uuid AND active AND owner_wa_id=$2 AND tg_bot_id=$3 FOR SHARE",
+                    salon_id, owner_identity, bot_id)
+                if salon is None:
+                    raise GlanceAuthError("owner_not_authorized", 403, "You no longer own this salon")
+            else:
+                eligible = await con.fetchval(
+                    "SELECT EXISTS(SELECT 1 FROM salons WHERE active AND owner_wa_id=$1 AND tg_bot_id=$2)",
+                    owner_identity, bot_id)
+                if not eligible:
+                    raise GlanceAuthError("owner_not_authorized", 403, "No eligible salon is available")
+            await con.execute(
+                "UPDATE glance_pairing_confirmations SET cancelled_at=now() WHERE owner_identity=$1 AND bot_id=$2 "
+                "AND consumed_at IS NULL AND cancelled_at IS NULL", owner_identity, bot_id)
+            row = await con.fetchrow(
+                "INSERT INTO glance_pairing_confirmations "
+                "(owner_identity,bot_id,salon_id,expires_at) "
+                "VALUES ($1,$2,$3::uuid,now()+interval '5 minutes') "
+                "RETURNING id::text,expires_at", owner_identity, bot_id, salon_id)
+            # Bound cleanup keeps abandoned conversational prompts from accumulating.
+            await con.execute(
+                "DELETE FROM glance_pairing_confirmations WHERE expires_at < now()-interval '1 day'")
+    return {"id": row["id"], "expires_at": row["expires_at"],
+            "salon_name": salon["name"] if salon else None}
+
+
+async def pending_pairing_confirmation(pool, settings, owner_identity: str, bot_id: str) -> dict | None:
+    """Return the unexpired prompt for this authenticated owner and Telegram bot."""
+    require_enabled(settings)
+    validate_security_settings(settings)
+    row = await pool.fetchrow(
+        "SELECT i.id::text,i.salon_id::text,s.name AS salon_name,i.expires_at "
+        "FROM glance_pairing_confirmations i LEFT JOIN salons s ON s.id=i.salon_id AND s.active "
+        "AND s.owner_wa_id=i.owner_identity AND s.tg_bot_id=i.bot_id "
+        "WHERE i.owner_identity=$1 AND i.bot_id=$2 AND i.expires_at>now() "
+        "AND i.consumed_at IS NULL AND i.cancelled_at IS NULL "
+        "AND (i.salon_id IS NULL OR s.id IS NOT NULL) "
+        "ORDER BY i.created_at DESC LIMIT 1",
+        owner_identity, bot_id)
+    return dict(row) if row else None
+
+
+async def select_pending_pairing_salon(pool, settings, owner_identity: str, bot_id: str,
+                                       salon_id: str) -> dict | None:
+    """Bind an owner-typed salon choice to the active, unresolved pairing prompt."""
+    require_enabled(settings)
+    validate_security_settings(settings)
+    async with pool.acquire() as con:
+        async with con.transaction():
+            prompt = await con.fetchrow(
+                "SELECT id::text FROM glance_pairing_confirmations WHERE owner_identity=$1 AND bot_id=$2 "
+                "AND salon_id IS NULL AND expires_at>now() AND consumed_at IS NULL AND cancelled_at IS NULL "
+                "ORDER BY created_at DESC LIMIT 1 FOR UPDATE", owner_identity, bot_id)
+            if prompt is None:
+                return None
+            salon = await con.fetchrow(
+                "SELECT id::text,name FROM salons WHERE id=$1::uuid AND active AND owner_wa_id=$2 AND tg_bot_id=$3 FOR SHARE",
+                salon_id, owner_identity, bot_id)
+            if salon is None:
+                return None
+            await con.execute(
+                "UPDATE glance_pairing_confirmations SET salon_id=$2::uuid WHERE id=$1::uuid AND salon_id IS NULL",
+                prompt["id"], salon_id)
+            return {"id": prompt["id"], "salon_id": salon["id"], "salon_name": salon["name"]}
+
+
+async def cancel_pairing_confirmation(pool, settings, owner_identity: str, bot_id: str) -> bool:
+    require_enabled(settings)
+    validate_security_settings(settings)
+    result = await pool.execute(
+        "UPDATE glance_pairing_confirmations SET cancelled_at=now() WHERE owner_identity=$1 AND bot_id=$2 "
+        "AND consumed_at IS NULL AND cancelled_at IS NULL", owner_identity, bot_id)
+    return result.endswith(" 1")
+
+
+async def issue_pairing_code(pool, settings, owner_identity: str, salon_id: str | None, bot_id: str,
+                             *, confirmation_id: str | None = None) -> dict:
     require_enabled(settings)
     keys, active, _ = validate_security_settings(settings)
     if not owner_identity.startswith("tg:"):
@@ -195,6 +284,20 @@ async def issue_pairing_code(pool, settings, owner_identity: str, salon_id: str,
     digest = pairing_digest(code, keys[active])
     async with pool.acquire() as con:
         async with con.transaction():
+            confirmation = None
+            if confirmation_id is not None:
+                confirmation = await con.fetchrow(
+                    "SELECT id,salon_id::text FROM glance_pairing_confirmations WHERE id=$1::uuid "
+                    "AND owner_identity=$2 AND bot_id=$3 AND salon_id IS NOT NULL AND expires_at>now() "
+                    "AND consumed_at IS NULL AND cancelled_at IS NULL FOR UPDATE",
+                    confirmation_id, owner_identity, bot_id)
+                if confirmation is None:
+                    raise GlanceAuthError("pairing_confirmation_expired", 409,
+                                          "That pairing request expired. Ask me again when you're ready.")
+                salon_id = confirmation["salon_id"]
+            if salon_id is None:
+                raise GlanceAuthError("pairing_confirmation_expired", 409,
+                                      "Choose a salon before creating a pairing code.")
             salon = await con.fetchrow(
                 "SELECT id::text,name FROM salons WHERE id=$1::uuid AND active AND owner_wa_id=$2 AND tg_bot_id=$3 FOR SHARE",
                 salon_id, owner_identity, bot_id)
@@ -214,6 +317,10 @@ async def issue_pairing_code(pool, settings, owner_identity: str, salon_id: str,
                     "VALUES ($1::uuid,$2,$3,$4,now()+interval '5 minutes') RETURNING expires_at",
                     salon_id, owner_identity, digest, active)
                 expires_at = row["expires_at"]
+                if confirmation is not None:
+                    await con.execute(
+                        "UPDATE glance_pairing_confirmations SET consumed_at=now() WHERE id=$1::uuid "
+                        "AND consumed_at IS NULL", confirmation["id"])
     if blocked:
         raise GlanceAuthError("rate_limited", 429, "Please wait before creating another pairing code",
                               _retry_after(started, window))
@@ -336,7 +443,7 @@ async def revoke_current_session(pool, session_id: str) -> None:
 
 async def check_read_quota(pool, settings, session: GlanceSession) -> None:
     keys, active, _ = validate_security_settings(settings)
-    limit = _positive(settings, "glance_read_limit_per_minute", 120)
+    limit = _positive(settings, "glance_read_limit_per_minute", 30)
     subject = _subject_hash(keys[active], "read_session", session.id)
     async with pool.acquire() as con:
         async with con.transaction():
