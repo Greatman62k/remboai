@@ -4,13 +4,13 @@
 **Purpose:** Bring RemboAI's owner escalation workflow to Even Realities G2 smart glasses.  
 **Document status:** Implementation workflow and build plan. v6 incorporates two review passes over v5, resolves the identified contract and sequencing inconsistencies, and updates the feature-request treatment against the public Even Hub issue tracker.  
 **Last updated:** 23 November 2026  
-**Competition build window:** 23 November 2026, 12:00 Dubai time (11:00 UTC+3) through 29 November 2026, 23:59 Dubai time (22:59 UTC+3), according to the organizer schedule. Submission opens at kickoff and closes at the stated deadline.
+**Original implementation window:** 23 November 2026, 12:00 Dubai time (11:00 UTC+3) through 29 November 2026, 23:59 Dubai time (22:59 UTC+3), according to the organizer schedule. The published work window opened at kickoff and closed at the stated deadline.
 
 > **Core product idea:** RemboAI already handles customer conversations and business workflows. RemboAI Glance gives the salon/barbershop owner a glanceable, voice-assisted, minimal-touch way to inspect conversations that need human attention, prepare a response, correct it by voice, explicitly approve it, and send it through the customer's existing channel.
 
-This document describes the architecture and work from the current state through implementation, testing, deployment, demonstration, and submission. It distinguishes existing RemboAI capabilities from Glance functionality that still needs to be built.
+This document describes the architecture and work from the current state through implementation, testing, deployment, and demonstration. It distinguishes existing RemboAI capabilities from Glance functionality that still needs to be built.
 
-**Precedence:** §0 (competition fit and priorities), §7 (API contract and conventions) and §18 (design decisions) are normative. If any other section appears to conflict with them, follow those sections and correct the other section.
+**Precedence:** §0 (project goals and priorities), §7 (API contract and conventions) and §18 (design decisions) are normative. If any other section appears to conflict with them, follow those sections and correct the other section.
 
 ### What changed in v6
 
@@ -46,7 +46,7 @@ This document describes the architecture and work from the current state through
 
 ---
 
-## 0. Competition fit, priorities and submission
+## 0. Project goals, priorities and acceptance
 
 ### 0.1 Entry
 
@@ -57,7 +57,7 @@ This document describes the architecture and work from the current state through
 - **Dates:** kickoff and build start 23 Nov 12:00 Dubai (11:00 EAT); deadline 29 Nov 23:59 Dubai (22:59 EAT); judging 30 Nov – 1 Dec; Demo Day 3 Dec (finalists may demo remotely).
 - **Internal target:** submit by 29 Nov 12:00 EAT, leaving about ten hours of buffer.
 
-### 0.2 Judging map
+### 0.2 Product acceptance map
 
 | Criterion | Weight | How Glance addresses it | Plan consequence |
 |---|---:|---|---|
@@ -76,7 +76,7 @@ This document describes the architecture and work from the current state through
 - [ ] Only synthetic customers, messages and names appear in the video and screenshots (privacy of people whose messages are shown).
 - [ ] No code for the competition is committed to `remboai-glance` before kickoff. The 22 Nov spike is throwaway and is not submitted.
 
-### 0.4 Submission checklist
+### 0.4 Delivery checklist
 
 - [ ] Public repository with a README that explains setup (backend base URL, how to run the simulator, how to pair).
 - [ ] Demo video of at most 3 minutes (simulator or glasses), cut per §16.
@@ -1737,7 +1737,7 @@ Tests: PCM empty/odd/malformed/maximum; wrong media type; cold-start timeout and
 - Fresh-staging full-workflow runs; duplicate inbound events and repeated owner actions; provider rejection and ambiguous timeout; worker restart; session revocation; stale drafts; mobile network loss and recovery.
 - Fix only high-value defects. **Freeze features at end of day.**
 
-### Day 6: 28 November — demo and submission assets
+### Day 6: 28 November — demo and release assets
 
 - Reset synthetic data; warm ASR; run the demo-day checklist (§21).
 - Record several takes of the 3-minute video (§16) plus a clearly labelled backup recording.
@@ -1971,7 +1971,7 @@ Do not assume the public URL is ready just because DNS resolves or an HTTPS page
 
 ---
 
-## 16. Demo story and judging narrative
+## 16. Product demo narrative
 
 ### Demonstration scenario
 
@@ -1979,7 +1979,7 @@ Use one synthetic salon, one owner and one synthetic Telegram customer. Use a **
 
 Synthetic demo fact supplied by the owner: the salon accepts walk-ins until 5:00 p.m. today. This is an owner-known fact, not a model inference or a payment-system result.
 
-### The 3-minute cut (the submission video)
+### The three-minute product walkthrough
 
 The judges score "Read & write" on speed: a short phrase, one tap or the ring, an AI draft instead of long dictation. The video therefore shows one-tap approval as the main path and a short spoken instruction as the second beat.
 
