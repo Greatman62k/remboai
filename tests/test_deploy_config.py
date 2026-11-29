@@ -22,6 +22,16 @@ def test_caddy_proxies_ops_metrics_and_model_info_routes():
     assert "/metrics" in matcher and "/model-info" in matcher
 
 
+def test_caddy_sets_browser_security_headers_for_site_and_api():
+    caddy = (DEPLOY / "Caddyfile").read_text()
+    assert 'Strict-Transport-Security "max-age=31536000"' in caddy
+    assert 'X-Content-Type-Options "nosniff"' in caddy
+    assert 'Referrer-Policy "no-referrer"' in caddy
+    assert 'Content-Security-Policy "frame-ancestors \'none\'"' in caddy
+    assert 'X-Frame-Options "DENY"' in caddy
+    assert 'Permissions-Policy "camera=(), microphone=(), geolocation=()"' in caddy
+
+
 def test_database_backup_uses_production_env_file():
     backup = (DEPLOY / "backup.sh").read_text()
     assert '--env-file "${COMPOSE_ENV_FILE:-.env}"' in backup

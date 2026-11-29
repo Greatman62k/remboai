@@ -25,6 +25,8 @@ docker compose -f deploy/docker-compose.prod.yml logs -f app      # migrations a
 curl https://$DOMAIN/ready
 ```
 
+Caddy adds `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`, and the legacy `X-Frame-Options: DENY` to site and API responses. It also disables browser camera, microphone, and geolocation access on this origin with `Permissions-Policy`. The separate Even Realities app uses its own origin and manifest permissions; these website headers do not enable or disable its G2 microphone.
+
 ## 4. Create the salon
 ```bash
 docker compose -f deploy/docker-compose.prod.yml exec app python scripts/seed_salon.py \
