@@ -99,20 +99,20 @@ config:
   theme: base
   look: classic
   themeVariables:
-    background: "#FFFFFF"
-    textColor: "#000000"
-    lineColor: "#000000"
-    edgeLabelBackground: "#FFFFFF"
-    actorBkg: "#FFFFFF"
+    background: "#000000"
+    textColor: "#FFFFFF"
+    lineColor: "#FFFFFF"
+    edgeLabelBackground: "#000000"
+    actorBkg: "#0000FF"
     actorBorder: "#000000"
-    actorTextColor: "#000000"
-    actorLineColor: "#000000"
-    signalColor: "#000000"
-    signalTextColor: "#000000"
-    labelBoxBkgColor: "#FFFFFF"
+    actorTextColor: "#FFFFFF"
+    actorLineColor: "#FFFFFF"
+    signalColor: "#FFFFFF"
+    signalTextColor: "#FFFFFF"
+    labelBoxBkgColor: "#008000"
     labelBoxBorderColor: "#000000"
-    labelTextColor: "#000000"
-    loopTextColor: "#000000"
+    labelTextColor: "#FFFFFF"
+    loopTextColor: "#FFFFFF"
 ---
 flowchart TD
     subgraph Channels
@@ -151,7 +151,7 @@ flowchart TD
 
     classDef channel fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
     classDef service fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
-    classDef storage fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
+    classDef storage fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
     classDef model fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
     classDef payment fill:#FF0000,stroke:#000000,color:#000000,stroke-width:1px
     class TG,WA,GL channel
@@ -159,8 +159,8 @@ flowchart TD
     class PG,RD storage
     class LLM,ASR model
     class MP payment
-    style Channels fill:#FFFFFF,stroke:#000000,color:#000000
-    style App fill:#FFFFFF,stroke:#000000,color:#000000
+    style Channels fill:#000000,stroke:#FFFFFF,color:#FFFFFF
+    style App fill:#000000,stroke:#FFFFFF,color:#FFFFFF
 ```
 
 **Who owns what**
@@ -180,20 +180,20 @@ config:
   theme: base
   look: classic
   themeVariables:
-    background: "#FFFFFF"
-    textColor: "#000000"
-    lineColor: "#000000"
-    edgeLabelBackground: "#FFFFFF"
-    actorBkg: "#FFFFFF"
+    background: "#000000"
+    textColor: "#FFFFFF"
+    lineColor: "#FFFFFF"
+    edgeLabelBackground: "#000000"
+    actorBkg: "#0000FF"
     actorBorder: "#000000"
-    actorTextColor: "#000000"
-    actorLineColor: "#000000"
-    signalColor: "#000000"
-    signalTextColor: "#000000"
-    labelBoxBkgColor: "#FFFFFF"
+    actorTextColor: "#FFFFFF"
+    actorLineColor: "#FFFFFF"
+    signalColor: "#FFFFFF"
+    signalTextColor: "#FFFFFF"
+    labelBoxBkgColor: "#008000"
     labelBoxBorderColor: "#000000"
-    labelTextColor: "#000000"
-    loopTextColor: "#000000"
+    labelTextColor: "#FFFFFF"
+    loopTextColor: "#FFFFFF"
 ---
 flowchart TD
     A["Customer message<br/>text, voice note, or image"] --> B["Webhook verified"]
@@ -237,20 +237,20 @@ config:
   theme: base
   look: classic
   themeVariables:
-    background: "#FFFFFF"
-    textColor: "#000000"
-    lineColor: "#000000"
-    edgeLabelBackground: "#FFFFFF"
-    actorBkg: "#FFFFFF"
+    background: "#000000"
+    textColor: "#FFFFFF"
+    lineColor: "#FFFFFF"
+    edgeLabelBackground: "#000000"
+    actorBkg: "#0000FF"
     actorBorder: "#000000"
-    actorTextColor: "#000000"
-    actorLineColor: "#000000"
-    signalColor: "#000000"
-    signalTextColor: "#000000"
-    labelBoxBkgColor: "#FFFFFF"
+    actorTextColor: "#FFFFFF"
+    actorLineColor: "#FFFFFF"
+    signalColor: "#FFFFFF"
+    signalTextColor: "#FFFFFF"
+    labelBoxBkgColor: "#008000"
     labelBoxBorderColor: "#000000"
-    labelTextColor: "#000000"
-    loopTextColor: "#000000"
+    labelTextColor: "#FFFFFF"
+    loopTextColor: "#FFFFFF"
 ---
 flowchart LR
     A["Conversation needs<br/>a person"] --> B["Handoff recorded<br/>scoped to the salon"]
@@ -268,7 +268,7 @@ flowchart LR
     classDef handoff fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
     classDef owner fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
     classDef channel fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
-    classDef approval fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
+    classDef approval fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
     class A,B,C handoff
     class D,J owner
     class E channel
@@ -365,29 +365,29 @@ config:
   theme: base
   look: classic
   themeVariables:
-    background: "#FFFFFF"
-    textColor: "#000000"
-    lineColor: "#000000"
-    edgeLabelBackground: "#FFFFFF"
-    actorBkg: "#FFFFFF"
+    background: "#000000"
+    textColor: "#FFFFFF"
+    lineColor: "#FFFFFF"
+    edgeLabelBackground: "#000000"
+    actorBkg: "#0000FF"
     actorBorder: "#000000"
-    actorTextColor: "#000000"
-    actorLineColor: "#000000"
-    signalColor: "#000000"
-    signalTextColor: "#000000"
-    labelBoxBkgColor: "#FFFFFF"
+    actorTextColor: "#FFFFFF"
+    actorLineColor: "#FFFFFF"
+    signalColor: "#FFFFFF"
+    signalTextColor: "#FFFFFF"
+    labelBoxBkgColor: "#008000"
     labelBoxBorderColor: "#000000"
-    labelTextColor: "#000000"
-    loopTextColor: "#000000"
+    labelTextColor: "#FFFFFF"
+    loopTextColor: "#FFFFFF"
 ---
 sequenceDiagram
-    box rgb(255, 255, 255) Owner
+    box transparent Owner
     participant O as Owner (Telegram)
     end
-    box rgb(255, 255, 255) RemboAI backend
+    box transparent RemboAI backend
     participant B as RemboAI backend
     end
-    box rgb(255, 255, 255) Glance
+    box transparent Glance
     participant G as Glance client
     end
 
@@ -445,20 +445,20 @@ config:
   theme: base
   look: classic
   themeVariables:
-    background: "#FFFFFF"
-    textColor: "#000000"
-    lineColor: "#000000"
-    edgeLabelBackground: "#FFFFFF"
-    actorBkg: "#FFFFFF"
+    background: "#000000"
+    textColor: "#FFFFFF"
+    lineColor: "#FFFFFF"
+    edgeLabelBackground: "#000000"
+    actorBkg: "#0000FF"
     actorBorder: "#000000"
-    actorTextColor: "#000000"
-    actorLineColor: "#000000"
-    signalColor: "#000000"
-    signalTextColor: "#000000"
-    labelBoxBkgColor: "#FFFFFF"
+    actorTextColor: "#FFFFFF"
+    actorLineColor: "#FFFFFF"
+    signalColor: "#FFFFFF"
+    signalTextColor: "#FFFFFF"
+    labelBoxBkgColor: "#008000"
     labelBoxBorderColor: "#000000"
-    labelTextColor: "#000000"
-    loopTextColor: "#000000"
+    labelTextColor: "#FFFFFF"
+    loopTextColor: "#FFFFFF"
 ---
 flowchart LR
     NET(("Internet")) -->|"80 / 443"| CD["Caddy<br/>HTTPS"]
@@ -471,12 +471,12 @@ flowchart LR
     classDef public fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
     classDef edge fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
     classDef service fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
-    classDef data fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
+    classDef data fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
     class NET public
     class CD edge
     class API service
     class PG,RD data
-    style PRIV fill:#FFFFFF,stroke:#000000,color:#000000
+    style PRIV fill:#000000,stroke:#FFFFFF,color:#FFFFFF
 ```
 
 Only Caddy publishes ports. PostgreSQL and Redis are not published to the host. Glance defaults off and can be enabled through the private environment file once the HMAC keyring and exact CORS origin are set.
