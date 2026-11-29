@@ -21,7 +21,7 @@ services:
   app:
     build: ..
     restart: unless-stopped
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-server-header", "--no-access-log", "--forwarded-allow-ips=*", "--limit-concurrency", "64", "--backlog", "128", "--timeout-keep-alive", "5"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-server-header", "--no-access-log", "--forwarded-allow-ips=${TRUSTED_PROXY_CIDRS:-172.16.0.0/12}", "--limit-concurrency", "64", "--backlog", "128", "--timeout-keep-alive", "5"]
     environment:
       DATABASE_URL: postgresql://rembo_stage:${STAGING_POSTGRES_PASSWORD:?set a staging-only PostgreSQL password}@db:5432/remboai_glance_staging
       REDIS_URL: redis://:${STAGING_REDIS_PASSWORD:?set a staging-only Redis password}@redis:6379/0

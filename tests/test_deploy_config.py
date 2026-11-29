@@ -27,9 +27,29 @@ def test_caddy_sets_browser_security_headers_for_site_and_api():
     assert 'Strict-Transport-Security "max-age=31536000"' in caddy
     assert 'X-Content-Type-Options "nosniff"' in caddy
     assert 'Referrer-Policy "no-referrer"' in caddy
-    assert 'Content-Security-Policy "frame-ancestors \'none\'"' in caddy
+    assert ('Content-Security-Policy "frame-ancestors \'none\'; object-src \'none\'; '
+            "base-uri \'self\'; upgrade-insecure-requests") in caddy
     assert 'X-Frame-Options "DENY"' in caddy
     assert 'Permissions-Policy "camera=(), microphone=(), geolocation=()"' in caddy
+
+
+def test_caddy_disables_replayable_http3_early_data():
+    caddy = (DEPLOY / "Caddyfile").read_text()
+    assert "0rtt off" in caddy
+
+
+def test_uvicorn_only_trusts_configured_reverse_proxy_networks():
+    argument = "--forwarded-allow-ips=${TRUSTED_PROXY_CIDRS:-172.16.0.0/12}"
+    for name in ("docker-compose.prod.yml", "docker-compose.staging.yml"):
+        compose = (DEPLOY / name).read_text()
+        assert argument in compose
+        assert "--forwarded-allow-ips=*" not in compose
+
+
+def test_docker_default_only_trusts_loopback_proxy_headers():
+    dockerfile = (DEPLOY.parent / "Dockerfile").read_text()
+    assert "FORWARDED_ALLOW_IPS=127.0.0.1,::1" in dockerfile
+    assert '"--forwarded-allow-ips", "*"' not in dockerfile
 
 
 def test_database_backup_uses_production_env_file():

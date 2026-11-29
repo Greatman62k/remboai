@@ -25,7 +25,11 @@ docker compose -f deploy/docker-compose.prod.yml logs -f app      # migrations a
 curl https://$DOMAIN/ready
 ```
 
-Caddy adds `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`, and the legacy `X-Frame-Options: DENY` to site and API responses. It also disables browser camera, microphone, and geolocation access on this origin with `Permissions-Policy`. The separate Even Realities app uses its own origin and manifest permissions; these website headers do not enable or disable its G2 microphone.
+Caddy adds `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, a `Content-Security-Policy` that blocks framing/objects, restricts base URLs, and upgrades insecure subresources, and the legacy `X-Frame-Options: DENY` to site and API responses. It also disables browser camera, microphone, and geolocation access on this origin with `Permissions-Policy`. The separate Even Realities app uses its own origin and manifest permissions; these website headers do not enable or disable its G2 microphone. The static site still needs a separately designed script/style source policy because it uses inline bootstrap code and external Google Fonts.
+
+Caddy's current TLS defaults accept TLS 1.2 and 1.3; HTTP requests are redirected to HTTPS. HSTS is sent for one year after an HTTPS response, so it protects returning browsers but does not prevent a first-visit downgrade unless the host is preloaded. Do not enable HSTS preload or `includeSubDomains` until every affected hostname and subdomain is verified. HTTP/3 0-RTT is disabled because early data can be replayed. API clients must use the HTTPS base URL directly; an HTTP redirect cannot protect credentials already sent over cleartext.
+
+Uvicorn trusts proxy headers only from `TRUSTED_PROXY_CIDRS` (default `172.16.0.0/12`, covering the current Docker bridge). Keep this range aligned with the Docker network and do not set `--forwarded-allow-ips=*`; Caddy sanitizes incoming `X-Forwarded-*` values before it supplies its own.
 
 ## 4. Create the salon
 ```bash
