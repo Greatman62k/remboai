@@ -14,6 +14,7 @@ import json
 import logging
 from collections import Counter
 from contextlib import asynccontextmanager
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
@@ -33,6 +34,15 @@ class _Scope:
 _scope: ContextVar[_Scope | None] = ContextVar("rembo_message_scope", default=None)
 
 
+@dataclass(frozen=True)
+class _TestDelivery:
+    synthetic_sender: str
+    controller_sender: str
+
+
+_test_delivery: ContextVar[_TestDelivery | None] = ContextVar("rembo_test_delivery", default=None)
+
+
 @asynccontextmanager
 async def message_scope(message_id: str, conversational: bool = False):
     token = _scope.set(_Scope(message_id, conversational))
@@ -40,6 +50,28 @@ async def message_scope(message_id: str, conversational: bool = False):
         yield
     finally:
         _scope.reset(token)
+
+
+@contextmanager
+def customer_test_delivery_lifecycle():
+    """Clear any routing override when a message turn exits, including early returns."""
+    token = _test_delivery.set(None)
+    try:
+        yield
+    finally:
+        _test_delivery.reset(token)
+
+
+def activate_customer_test_delivery(synthetic_sender: str, controller_sender: str) -> None:
+    """Activate the per-turn redirect after the conversation router validates a test session."""
+    _test_delivery.set(_TestDelivery(synthetic_sender, controller_sender))
+
+
+def _test_recipient(to: str) -> str:
+    scope = _test_delivery.get()
+    if scope is not None and to == scope.synthetic_sender:
+        return scope.controller_sender
+    return to
 
 
 def current_message_id() -> str | None:
@@ -138,12 +170,13 @@ def salon_token(ctx, salon: dict | None) -> str:
 
 async def _once(ctx, kind: str, to: str, body: str, send,
                 buttons: list[tuple[str, str]] | None = None, digest_body: str | None = None) -> bool:
+    target = _test_recipient(to)
     scope = _scope.get()
     if scope is None:
-        return bool(await send())
+        return bool(await send(target))
     scope.sequence += 1
     sequence = scope.sequence
-    digest = hashlib.sha256(f"{kind}\x00{to}\x00{digest_body if digest_body is not None else body}".encode()).hexdigest()[:32]
+    digest = hashlib.sha256(f"{kind}\x00{target}\x00{digest_body if digest_body is not None else body}".encode()).hexdigest()[:32]
     scope.seen[digest] += 1
     occ = scope.seen[digest]
     if await ctx.pool.fetchval("SELECT 1 FROM outbound_log WHERE message_id=$1 AND digest=$2 AND occ=$3", scope.message_id, digest, occ):
@@ -151,7 +184,7 @@ async def _once(ctx, kind: str, to: str, body: str, send,
         if scope.conversational:
             await _record_reply(ctx, scope, sequence, kind, body, buttons, True)
         return True
-    ok = bool(await send())
+    ok = bool(await send(target))
     if ok:
         await ctx.pool.execute("INSERT INTO outbound_log (message_id, digest, occ) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", scope.message_id, digest, occ)
     if scope.conversational:
@@ -161,7 +194,7 @@ async def _once(ctx, kind: str, to: str, body: str, send,
 
 async def send_text(ctx, salon: dict, to: str, body: str) -> bool:
     token = salon_token(ctx, salon)
-    return await _once(ctx, "text", to, body, lambda: ctx.wa.send_text(salon["wa_phone_number_id"], token, to, body))
+    return await _once(ctx, "text", to, body, lambda recipient: ctx.wa.send_text(salon["wa_phone_number_id"], token, recipient, body))
 
 
 async def send_photo(ctx, to: str, png: bytes, caption: str = "") -> bool:
@@ -170,26 +203,26 @@ async def send_photo(ctx, to: str, png: bytes, caption: str = "") -> bool:
     if sender is None:
         return False
     digest_body = caption + "\x00" + hashlib.sha256(png).hexdigest()
-    return await _once(ctx, "photo", to, caption, lambda: sender(to, png, caption), None, digest_body)
+    return await _once(ctx, "photo", to, caption, lambda recipient: sender(recipient, png, caption), None, digest_body)
 
 
 async def send_plain(ctx, to: str, body: str) -> bool:
     """A message that belongs to no salon (the Telegram bot telling someone their own id): there is no token to choose."""
-    return await _once(ctx, "plain", to, body, lambda: ctx.wa.send_text(None, "", to, body))
+    return await _once(ctx, "plain", to, body, lambda recipient: ctx.wa.send_text(None, "", recipient, body))
 
 
 async def send_unbound_text(ctx, phone_number_id, to: str, body: str) -> bool:
     """Send before a business is bound, while retaining the normal per-inbound retry guard."""
-    return await _once(ctx, "plain", to, body, lambda: ctx.wa.send_text(phone_number_id, "", to, body))
+    return await _once(ctx, "plain", to, body, lambda recipient: ctx.wa.send_text(phone_number_id, "", recipient, body))
 
 
 async def send_unbound_buttons(ctx, phone_number_id, to: str, body: str, buttons: list[tuple[str, str]]) -> bool:
     """Button counterpart to send_unbound_text for setup flows before salon creation."""
     digest_body = body + "\x00" + repr(buttons)
-    return await _once(ctx, "buttons", to, body, lambda: ctx.wa.send_buttons(phone_number_id, "", to, body, buttons), buttons, digest_body)
+    return await _once(ctx, "buttons", to, body, lambda recipient: ctx.wa.send_buttons(phone_number_id, "", recipient, body, buttons), buttons, digest_body)
 
 
 async def send_buttons(ctx, salon: dict, to: str, body: str, buttons: list[tuple[str, str]]) -> bool:
     token = salon_token(ctx, salon)
     digest_body = body + "\x00" + repr(buttons)
-    return await _once(ctx, "buttons", to, body, lambda: ctx.wa.send_buttons(salon["wa_phone_number_id"], token, to, body, buttons), buttons, digest_body)
+    return await _once(ctx, "buttons", to, body, lambda recipient: ctx.wa.send_buttons(salon["wa_phone_number_id"], token, recipient, body, buttons), buttons, digest_body)

@@ -176,6 +176,21 @@ async def approve_reply(pool, salon_id: str, handoff_id: str, owner_identity: st
             if unresolved:
                 raise UnresolvedReplyExists("case already has an unresolved outbound reply")
             channel = "telegram" if case["wa_id"].startswith("tg:") else "whatsapp"
+            recipient = case["wa_id"]
+            if channel == "telegram":
+                # Synthetic Glance test customers can only receive an approved
+                # test reply in the admin chat that created their test session.
+                test_controller = await con.fetchval(
+                    "SELECT t.controller_sender FROM platform_customer_test_sessions t "
+                    "JOIN clients c ON c.salon_id=t.salon_id AND c.wa_id=t.customer_wa_id "
+                    "WHERE t.salon_id=$1::uuid AND t.customer_wa_id=$2 AND c.id=$3::uuid "
+                    "ORDER BY t.created_at DESC LIMIT 1",
+                    salon_id, case["wa_id"], case["client_id"],
+                )
+                if test_controller:
+                    if test_controller != owner_identity:
+                        raise PermissionError("test customer is controlled by a different owner")
+                    recipient = test_controller
             related = await con.fetchval(
                 "SELECT id::text FROM handoff_events WHERE handoff_id=$1::uuid AND event_type='customer_message' "
                 "AND visibility='customer_visible' ORDER BY sequence DESC LIMIT 1", handoff_id)
@@ -190,7 +205,7 @@ async def approve_reply(pool, salon_id: str, handoff_id: str, owner_identity: st
                 "INSERT INTO outbound_outbox (handoff_id,salon_id,client_id,approved_event_id,channel,recipient,phone_number_id,approved_by,idempotency_key,approved_case_version,draft_id,"
                 "approved_glance_session_id,approved_device_label,reply_source,approved_draft_text,idempotency_method,idempotency_resource_path,request_payload_hash,response_status,response_body) "
                 "VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10,$11::uuid,$12::uuid,$13,$14,$15,$16,$17,$18,202,$19::jsonb) RETURNING id::text",
-                handoff_id, salon_id, case["client_id"], event["id"], channel, case["wa_id"],
+                handoff_id, salon_id, case["client_id"], event["id"], channel, recipient,
                 case["wa_phone_number_id"] if channel == "whatsapp" else None, owner_identity,
                 idempotency_key, event["case_version"], draft_id, session_id, device_label,
                 reply_source, draft["body"] if draft else None, request_method, resource_path, request_hash,

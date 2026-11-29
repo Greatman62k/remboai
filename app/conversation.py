@@ -98,8 +98,11 @@ def _tap_is_duplicate(st: dict, reply_id: str | None, now: datetime) -> bool:
 async def handle(ctx, msg: Message) -> None:
     """Serialise one sender's messages, so rapid taps cannot interleave. The lock is a lease row, not a connection: nothing is pinned
     in the pool while the model thinks and the replies go out."""
-    async with locks.hold(ctx.pool, f"conv:{msg.phone_number_id}:{msg.sender}"):
-        await _handle(ctx, msg)
+    with outbound.customer_test_delivery_lifecycle():
+        async with locks.hold(ctx.pool, f"conv:{msg.phone_number_id}:{msg.sender}"):
+            if msg.test_salon_id and msg.test_controller_sender:
+                outbound.activate_customer_test_delivery(msg.sender, msg.test_controller_sender)
+            await _handle(ctx, msg)
 
 
 async def _load(ctx, salon_id: str, wa_id: str, name: str | None) -> tuple[dict, dict]:
@@ -416,7 +419,7 @@ async def _handle_walk_in_question(ctx, salon: dict, msg: Message, chat: Chat, t
 
 async def _salon_row(ctx, salon_id: str) -> dict | None:
     row = await ctx.pool.fetchrow(
-        "SELECT id::text, " + LABEL + " AS name, wa_phone_number_id, wa_access_token, timezone, open_hours, walk_in_policy, deposit_kes, owner_wa_id FROM salons WHERE id=$1::uuid AND active",
+        "SELECT id::text, " + LABEL + " AS name, wa_phone_number_id, wa_access_token, timezone, open_hours, walk_in_policy, deposit_kes, owner_wa_id, tg_bot_id FROM salons WHERE id=$1::uuid AND active",
         salon_id)
     if row is None:
         return None
@@ -613,6 +616,21 @@ async def _handle(ctx, msg: Message) -> None:
                     salon_selector=pairing_selector):
                 return
 
+    # An explicit admin-only test session turns subsequent ordinary text into a
+    # synthetic customer identity. Control commands and owner/pairing routes stay
+    # on the normal platform path.
+    test_customer = False
+    if platform_sender:
+        from . import customer_test_mode
+        if await customer_test_mode.handle_admin_command(ctx, msg):
+            return
+        session = await customer_test_mode.active_test_session(ctx, msg)
+        if session is not None:
+            msg = customer_test_mode.as_test_customer(msg, session)
+            outbound.activate_customer_test_delivery(msg.sender, msg.test_controller_sender)
+            test_customer = True
+            platform_sender = False
+
     if platform_sender:
         if await _platform_owner_action_tap(ctx, msg):
             return
@@ -672,6 +690,13 @@ async def _handle(ctx, msg: Message) -> None:
         salon, linked = owned[0], False
         msg = dataclasses.replace(msg, text=owner_text)
         explicit_owner_route = platform_owner_route = True
+    elif msg.test_salon_id:
+        salon = await _salon_row(ctx, msg.test_salon_id)
+        if (salon is None or salon.get("tg_bot_id") != msg.phone_number_id or
+                salon.get("owner_wa_id") != msg.test_controller_sender):
+            log.warning("rejected stale customer test session for salon %s", msg.test_salon_id)
+            return
+        linked = True
     else:
         owner_request = platform.owner_request(msg.text or "") if msg.kind == "text" else None
         if owner_request is not None:
@@ -710,7 +735,7 @@ async def _handle(ctx, msg: Message) -> None:
         salon["open_hours"] = json.loads(salon["open_hours"])
     chat = Chat(ctx, salon, msg.sender)
     owner_mode = owner.is_owner(salon, msg.sender)
-    salon_context_selected = owner_mode or await _customer_has_selected_salon(ctx, msg, salon, linked)
+    salon_context_selected = bool(msg.test_salon_id) or owner_mode or await _customer_has_selected_salon(ctx, msg, salon, linked)
     if salon_context_selected:
         await outbound.set_conversation_salon(ctx, salon["id"])
     if owner_mode and msg.kind == "audio":
@@ -739,6 +764,11 @@ async def _handle(ctx, msg: Message) -> None:
     if owner_mode and msg.kind == "interactive" and msg.reply_id and await owner.handle_tap(ctx, salon, msg.sender, msg.reply_id):
         return
     if owner_mode and msg.kind == "text" and await guard.owner_command(ctx, salon, msg.sender, msg.text or "", chat):
+        return
+
+    if test_customer:
+        from .customer_test_mode import escalation_only_response
+        await escalation_only_response(ctx, msg, salon, chat)
         return
 
     sess = await onboarding_chat.load_session(ctx.pool, msg.sender)

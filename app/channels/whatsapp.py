@@ -62,6 +62,9 @@ class Message:
     reply_id: str | None = None
     media_id: str | None = None
     sent_at: datetime | None = None
+    # Set only by the platform-admin customer test router after DB revalidation.
+    test_salon_id: str | None = None
+    test_controller_sender: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
