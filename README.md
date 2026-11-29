@@ -94,6 +94,26 @@ This table separates what the code supports from what has been set up and verifi
 ### System architecture
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart TD
     subgraph Channels
         TG["Telegram"]
@@ -129,18 +149,18 @@ flowchart TD
     WH -.->|"voice notes"| ASR
     GA -.->|"transcription"| ASR
 
-    classDef channel fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
-    classDef service fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
-    classDef storage fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
-    classDef model fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
-    classDef payment fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
+    classDef channel fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef service fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef storage fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
+    classDef model fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef payment fill:#FF0000,stroke:#000000,color:#000000,stroke-width:1px
     class TG,WA,GL channel
     class WH,AG,SV,GA,WK service
     class PG,RD storage
     class LLM,ASR model
     class MP payment
-    style Channels fill:#F6F8FC,stroke:#9AAAC0,color:#24364B
-    style App fill:#F0F8F2,stroke:#5C9C70,color:#173821
+    style Channels fill:#FFFFFF,stroke:#000000,color:#000000
+    style App fill:#FFFFFF,stroke:#000000,color:#000000
 ```
 
 **Who owns what**
@@ -155,6 +175,26 @@ flowchart TD
 ### Booking flow
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart TD
     A["Customer message<br/>text, voice note, or image"] --> B["Webhook verified"]
     B --> C{"Needs a person?<br/>sensitive, ambiguous, or escalated"}
@@ -174,11 +214,11 @@ flowchart TD
     O --> P["Reminder worker<br/>sends reminders"]
     O -.->|"later cancellation"| Q["Slot released to waitlist"]
 
-    classDef message fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
-    classDef decision fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
-    classDef owner fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
-    classDef validated fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
-    classDef payment fill:#FFF2D8,stroke:#C58B2A,color:#4B3514,stroke-width:1px
+    classDef message fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef decision fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef owner fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef validated fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef payment fill:#FF0000,stroke:#000000,color:#000000,stroke-width:1px
     class A,B message
     class C,J decision
     class H,N owner
@@ -192,6 +232,26 @@ PostgreSQL prevents overlapping active bookings for a stylist, so two customers 
 ### Owner escalation flow
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart LR
     A["Conversation needs<br/>a person"] --> B["Handoff recorded<br/>scoped to the salon"]
     B --> C["Ordinary assistant flow<br/>paused for this case"]
@@ -205,10 +265,10 @@ flowchart LR
     I --> J
     J --> K["Owner resolves case<br/>shared case service"]
 
-    classDef handoff fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
-    classDef owner fill:#F0EAF8,stroke:#8B6BB1,color:#33234B,stroke-width:1px
-    classDef channel fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
-    classDef approval fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
+    classDef handoff fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef owner fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef channel fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef approval fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
     class A,B,C handoff
     class D,J owner
     class E channel
@@ -300,14 +360,34 @@ All settings are listed in [`.env.example`](.env.example). Common variables:
 Glance lets a paired salon owner inspect and manage escalated cases from a separate Even Realities client. This repository contains the **backend only**. The client lives in the separate [**remboai-glance**](https://github.com/Greatman62k/remboai-glance) repository.
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 sequenceDiagram
-    box rgb(240, 234, 248) Owner
+    box rgb(255, 255, 255) Owner
     participant O as Owner (Telegram)
     end
-    box rgb(231, 245, 236) RemboAI backend
+    box rgb(255, 255, 255) RemboAI backend
     participant B as RemboAI backend
     end
-    box rgb(234, 241, 251) Glance
+    box rgb(255, 255, 255) Glance
     participant G as Glance client
     end
 
@@ -360,6 +440,26 @@ On startup, [`app/db.py`](app/db.py) takes a migration lock, applies unapplied `
 The production stack is in [`deploy/docker-compose.prod.yml`](deploy/docker-compose.prod.yml):
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart LR
     NET(("Internet")) -->|"80 / 443"| CD["Caddy<br/>HTTPS"]
     subgraph PRIV["Private Compose network"]
@@ -368,15 +468,15 @@ flowchart LR
         API --> RD[("Redis")]
     end
 
-    classDef public fill:#EAF1FB,stroke:#6C8EBF,color:#172B4D,stroke-width:1px
-    classDef edge fill:#E6F0FA,stroke:#527DA8,color:#18344F,stroke-width:1px
-    classDef service fill:#E7F5EC,stroke:#3A8D5D,color:#183A28,stroke-width:1px
-    classDef data fill:#D9F0E1,stroke:#25834D,color:#12351F,stroke-width:1px
+    classDef public fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef edge fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef service fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef data fill:#FFFFFF,stroke:#000000,color:#000000,stroke-width:1px
     class NET public
     class CD edge
     class API service
     class PG,RD data
-    style PRIV fill:#F0F8F2,stroke:#5C9C70,color:#173821
+    style PRIV fill:#FFFFFF,stroke:#000000,color:#000000
 ```
 
 Only Caddy publishes ports. PostgreSQL and Redis are not published to the host. Glance defaults off and can be enabled through the private environment file once the HMAC keyring and exact CORS origin are set.
