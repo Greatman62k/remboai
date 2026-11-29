@@ -31,7 +31,7 @@ async def test_doctor_reports_disabled_glance_and_database_readiness_without_net
         assert checks["Glance configuration"].ok and checks["Glance configuration"].warn
         assert "disabled" in checks["Glance configuration"].detail
         assert checks["Glance database"].ok
-        assert "047–049 and 051" in checks["Glance database"].detail
+        assert "047–049 and 051–052" in checks["Glance database"].detail
         assert requests == []
     finally:
         await pool.close()

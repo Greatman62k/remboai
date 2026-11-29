@@ -38,6 +38,7 @@ _GLANCE_MIGRATIONS = (
     "048_glance_day2_workflow.sql",
     "049_glance_transcription_quota.sql",
     "051_glance_pairing_confirmations.sql",
+    "052_platform_customer_test_mode.sql",
 )
 
 
@@ -102,7 +103,7 @@ async def _glance_checks(s, http: httpx.AsyncClient, pool) -> list[Check]:
         missing = [name.removesuffix(".sql") for name in _GLANCE_MIGRATIONS if name not in applied]
         quota_ready = bool(scope_constraint and "transcription_session" in scope_constraint)
         schema_ok = not missing and quota_ready
-        detail = "migrations 047–049 and 051 plus transcription quota are present"
+        detail = "migrations 047–049 and 051–052 plus transcription quota are present"
         if missing:
             detail = "missing migration(s): " + ", ".join(missing)
         elif not quota_ready:
@@ -198,7 +199,7 @@ async def run_checks(s, http: httpx.AsyncClient, pool) -> list[Check]:
         if collisions:
             add("identity separation", False,
                 f"{owner_customer_overlap} business owner/customer overlap(s); platform owner matches {platform_salon_overlap} business owner(s) and {platform_client_overlap} customer record(s). "
-                "Platform messages fail closed; use /owner <command> for an explicitly owned business and a separate account for customer testing.", warn=True)
+                "Platform messages fail closed; use /owner <command> for owner actions or /customer start <shop-slug> for isolated synthetic escalation tests.", warn=True)
         elif platform_ids:
             add("identity separation", True, "platform administrators, business owners, and customers use separate IDs")
     except Exception as e:  # noqa: BLE001
