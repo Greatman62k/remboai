@@ -27,8 +27,13 @@ def test_caddy_sets_browser_security_headers_for_site_and_api():
     assert 'Strict-Transport-Security "max-age=31536000"' in caddy
     assert 'X-Content-Type-Options "nosniff"' in caddy
     assert 'Referrer-Policy "no-referrer"' in caddy
-    assert ('Content-Security-Policy "frame-ancestors \'none\'; object-src \'none\'; '
-            "base-uri \'self\'; upgrade-insecure-requests") in caddy
+    assert "Content-Security-Policy \"default-src 'self'; script-src 'self'" in caddy
+    assert "script-src-attr 'none'" in caddy
+    assert "style-src-attr 'none'" in caddy
+    assert "frame-ancestors 'none'" in caddy
+    assert "object-src 'none'" in caddy
+    assert "base-uri 'none'" in caddy
+    assert "upgrade-insecure-requests" in caddy
     assert 'X-Frame-Options "DENY"' in caddy
     assert 'Permissions-Policy "camera=(), microphone=(), geolocation=()"' in caddy
 
