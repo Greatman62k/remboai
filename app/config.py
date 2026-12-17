@@ -1,26 +1,32 @@
+"""Application settings, loaded from the environment / .env via pydantic-settings."""
+
 import re
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INLINE_COMMENT = re.compile(r"\s+#.*$")
 
 
 class Settings(BaseSettings):
+    """RemboAI runtime configuration (sandbox-safe defaults; production overrides come from the environment)."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @field_validator("*", mode="before")
     @classmethod
-    def _no_inline_comments(cls, v, info):
-        """`KEY=value  # note` is a comment for python-dotenv but part of the value for Docker's env_file. Treat both the same.
-        A value that is only a comment (`KEY=  # note`) falls back to the field default instead of failing validation."""
+    def _no_inline_comments(cls, v: object, info: ValidationInfo) -> object:
+        """Normalise env values that may carry an inline ``# note`` comment.
+
+        `KEY=value  # note` is a comment for python-dotenv but part of the
+        value for Docker's env_file, so treat both the same. A value that is
+        only a comment (`KEY=  # note`) falls back to the field default
+        instead of failing validation.
+        """
         if isinstance(v, str):
             v = v.strip()
-            if v.startswith("#"):
-                v = ""
-            else:
-                v = _INLINE_COMMENT.sub("", v)
+            v = "" if v.startswith("#") else _INLINE_COMMENT.sub("", v)
             if v == "" and info.field_name in cls.model_fields:
                 default = cls.model_fields[info.field_name].get_default(call_default_factory=True)
                 if default is not None:
@@ -78,8 +84,8 @@ class Settings(BaseSettings):
     llm_daily_per_salon: int = 5000
     bare_llm_daily_per_sender: int = 30
     # Agent mode: the Meta model runs the receptionist through tools; code validates and executes every action.
-    agent_mode: str = "off"              # "on" or "off"; off keeps the keyword/extraction flow only
-    agent_protocol: str = "auto"         # "auto" tries native tool calling and falls back to JSON steps; or force "tools" / "json"
+    agent_mode: str = "off"  # "on" or "off"; off keeps the keyword/extraction flow only
+    agent_protocol: str = "auto"  # "auto" tries native tool calling and falls back to JSON steps; or force "tools" / "json"
     agent_max_steps: int = 5
     agent_call_timeout_s: float = 12.0
     agent_turn_timeout_s: float = 30.0
@@ -144,4 +150,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]
+    """Return the process-wide Settings instance (cached)."""
+    return Settings(**{})  # values come from the environment; **{} keeps checkers from demanding database_url
