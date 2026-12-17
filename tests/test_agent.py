@@ -323,12 +323,12 @@ def test_the_agent_turn_is_stored_and_a_retry_resends_the_same_words_without_ask
         client_row = dict(await pool.fetchrow("INSERT INTO clients (salon_id, wa_id, name) VALUES ($1::uuid,'tg:5001','Tg') RETURNING id::text, wa_id, lang, name", salon_d["id"]))
         from app.conversation import Chat
         from app.channels.whatsapp import Message
-        from app.booking_flow import _catalog
+        from app.booking_flow import catalog
         ctx = app.state.ctx
         tz = ZoneInfo(salon_d["timezone"])
         msg = Message("tg:900", "tg:5001", "Tg", "tg:111", "text", "fade tomorrow afternoon", None, None)
         st = {"history": [{"role": "user", "text": msg.text, "ts": "x"}]}
-        services = await _catalog(ctx, salon_d["id"])
+        services = await catalog(ctx, salon_d["id"])
         chat = Chat(ctx, salon_d, "tg:5001")
         async with outbound.message_scope("tg:900"):
             assert await agent_pkg.turn(ctx, salon_d, client_row, st, services, tz, datetime.now(tz), chat, "sw", msg) is True

@@ -1019,3 +1019,24 @@ async def _pay(ctx, salon, st, services, tz, chat, lang, phone: str | None, msg_
             return
     new_state = {**st, "phone": phone}
     await _reply(ctx, salon["id"], chat.to, new_state, chat, await _prompt(ctx, salon, st["booking_id"], phone, amount, lang))
+
+
+# Public contract for other modules. The underscore names above remain as
+# aliases because older call sites and tests reference them; new code should
+# use these names. Names not listed here are private to this module.
+save_conversation_state = _save
+catalog = _catalog
+reply = _reply
+reply_buttons = _reply_buttons
+manual_payment_buttons = _manual_payment_buttons
+manual_payment_instructions = _manual_payment_instructions
+cancel_booking = _cancel
+handle_late_tap = _late_tap
+handle_visit_tap = _visit_tap
+offer_slots = _offer
+book = _book
+choose_slot = _choose
+move_choice = _move_choice
+payment_prompt = _prompt
+handle_till_claim = _till_claim
+pay = _pay

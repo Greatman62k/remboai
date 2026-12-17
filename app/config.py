@@ -128,6 +128,8 @@ class Settings(BaseSettings):
     mpesa_callback_retention_days: int = 90
     unmatched_raw_retention_days: int = 90
     webhook_workers: int = 4
+    # Set false on the web process when running `python -m app.worker` separately.
+    background_loops_enabled: bool = True
     db_pool_max: int = 10
     trusted_proxy_cidrs: str = ""
     metrics_enabled: bool = True

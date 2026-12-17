@@ -4,7 +4,6 @@ import hmac
 import json
 import re
 from datetime import date, datetime, timedelta
-from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import httpx

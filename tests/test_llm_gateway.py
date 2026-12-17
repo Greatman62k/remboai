@@ -1,6 +1,5 @@
 """Model gateway: backend labels, circuit breaker, call logging, reasoning strip, /model-info."""
 import asyncio
-import json
 import os
 from datetime import date
 from types import SimpleNamespace
@@ -130,7 +129,6 @@ def test_successful_calls_are_logged_with_backend_and_tokens():
 def test_model_info_names_the_active_backend():
     async def run():
         from tests.harness import build, client
-        from app.main import app
         pool, out, salon = await build(DSN, llm_backend="baseten", ops_api_key="test-ops-key")
         async with client() as c:
             assert (await c.get("/model-info")).status_code == 401

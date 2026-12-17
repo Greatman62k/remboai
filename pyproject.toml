@@ -1,0 +1,63 @@
+# Tool configuration for RemboAI.
+# The package is run from source (see Dockerfile); there is no build backend.
+# Test runner config stays in pytest.ini.
+
+[tool.ruff]
+# Conservative gate: pycodestyle errors (E4/E7/E9) + Pyflakes (F).
+# Broader rule families (BLE, SIM, UP, ...) are intentionally not enforced yet;
+# enabling them is a separate cleanup, not part of adding the gate.
+line-length = 160
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Scripts adjust sys.path before importing app modules on purpose.
+"scripts/*.py" = ["E402"]
+"tests/day5_glance_integration_server.py" = ["E402"]
+
+[tool.mypy]
+# Incremental type gate. app.worker, app.config and app.db are checked in CI
+# with --follow-imports=silent so only errors in those files fail the build.
+# The remaining modules predate typing discipline (the conversation router
+# alone carries dozens of inferred-type errors); they are ratcheted in by
+# removing their entry below as they are cleaned up, not by a flag day.
+ignore_missing_imports = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+
+[[tool.mypy.overrides]]
+module = [
+    "app.main",
+    "app.conversation",
+    "app.booking_flow",
+    "app.owner",
+    "app.onboarding_chat",
+    "app.onboarding_agent",
+    "app.glance_api",
+    "app.glance_attention",
+    "app.glance_sessions",
+    "app.glance_workflows",
+    "app.glance_owner",
+    "app.glance_schedule",
+    "app.platform",
+    "app.payments",
+    "app.handoffs",
+    "app.handoff_outbox",
+    "app.handoff_drafts",
+    "app.reminders",
+    "app.waitlist",
+    "app.messages",
+    "app.guard",
+    "app.mpesa",
+    "app.lifecycle",
+    "app.webhook_jobs",
+    "app.hardening",
+    "app.doctor",
+    "app.customer_test_mode",
+    "app.agent.*",
+    "app.ai.*",
+    "app.channels.*",
+]
+ignore_errors = true

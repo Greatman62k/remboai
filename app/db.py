@@ -3,6 +3,8 @@ import logging
 import time
 import asyncpg
 
+from .names import LABEL
+
 log = logging.getLogger("rembo.db")
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
@@ -54,7 +56,48 @@ async def _migrate_locked(con: asyncpg.Connection, directory: Path, applied_now:
             await con.execute("INSERT INTO schema_migrations (name) VALUES ($1)", f.name)
         applied_now.append(f.name)
 
-from .names import LABEL
+
+def down_path_for(directory: Path, name: str) -> Path:
+    """Where the rollback SQL for migration `name` lives (migrations/down/)."""
+    return directory / "down" / (name.removesuffix(".sql") + ".down.sql")
+
+
+async def migration_status(pool: asyncpg.Pool, directory: Path = MIGRATIONS) -> list[tuple[str, bool]]:
+    """(migration name, applied?) for every migration file, in apply order."""
+    try:
+        done = {r["name"] for r in await pool.fetch("SELECT name FROM schema_migrations")}
+    except asyncpg.UndefinedTableError:
+        done = set()
+    return [(f.name, f.name in done) for f in sorted(directory.glob("*.sql"))]
+
+
+async def rollback_last(pool: asyncpg.Pool, directory: Path = MIGRATIONS) -> str:
+    """Roll back the most recently applied migration using its down file.
+
+    Raises LookupError when nothing is applied or the migration has no down
+    file (older migrations are forward-only; see migrations/down/README.md)."""
+    async with pool.acquire() as con:
+        await con.execute("SELECT pg_advisory_lock(hashtext('remboai:migrations'))")
+        try:
+            try:
+                row = await con.fetchrow(
+                    "SELECT name FROM schema_migrations ORDER BY applied_at DESC, name DESC LIMIT 1")
+            except asyncpg.UndefinedTableError:
+                row = None
+            if row is None:
+                raise LookupError("no migrations applied; nothing to roll back")
+            name = row["name"]
+            path = down_path_for(directory, name)
+            if not path.exists():
+                raise LookupError(
+                    f"no down migration for {name} (expected {path}); that migration is forward-only")
+            async with con.transaction():
+                await con.execute(path.read_text())
+                await con.execute("DELETE FROM schema_migrations WHERE name=$1", name)
+            return name
+        finally:
+            await con.execute("SELECT pg_advisory_unlock(hashtext('remboai:migrations'))")
+
 
 _SALON_SQL = "SELECT id::text AS id, " + LABEL + " AS name, wa_phone_number_id, wa_business_number, owner_wa_id, wa_access_token, timezone, deposit_kes, open_hours, walk_in_policy, tg_bot_id, active FROM salons WHERE wa_phone_number_id = $1"
 _salon_cache: dict[str, tuple[float, dict | None]] = {}

@@ -59,7 +59,7 @@ async def _resend(ctx, salon: dict, chat, row) -> None:
     """A retried message whose turn already finished: restore its state and say exactly what was said before."""
     after = _jload(row["state_after"], None)
     if isinstance(after, dict):
-        await bf._save(ctx, salon["id"], chat.to, after)
+        await bf.save_conversation_state(ctx, salon["id"], chat.to, after)
     buttons = [tuple(b) for b in _jload(row["buttons"], [])]
     if buttons:
         await chat.buttons(row["final_text"], buttons)
@@ -257,9 +257,9 @@ async def turn(ctx, salon: dict, client: dict, st: dict, services: list[dict], t
                  outcome="agent" if run.lead else "templates", grounded=not run.problems, problems=run.problems,
                  model=run.first_model, calls=run.calls, ms=run.ms, model_requests=run.model_requests)
     if buttons:
-        await bf._reply_buttons(ctx, salon["id"], chat.to, toolbox.st, chat, body, buttons)
+        await bf.reply_buttons(ctx, salon["id"], chat.to, toolbox.st, chat, body, buttons)
     else:
-        await bf._reply(ctx, salon["id"], chat.to, toolbox.st, chat, body)
+        await bf.reply(ctx, salon["id"], chat.to, toolbox.st, chat, body)
     log.info("agent turn: %d model calls, tools=%s, %s, %d ms", run.calls, [x["tool"] for x in run.steps], "model text" if run.lead else "templates", run.ms)
     return True
 
@@ -301,7 +301,7 @@ async def owner_turn(ctx, salon: dict, to: str, text: str, tz: ZoneInfo, now: da
     except Exception:
         pass
     toolbox = AdminToolbox(ctx, salon, to, tz, now, text)
-    services = await bf._catalog(ctx, salon["id"])
+    services = await bf.catalog(ctx, salon["id"])
     lang = smalltalk.language(text, "en")
     hint_at = saved.get("owner_help_hint_at") if isinstance(saved, dict) else None
     recent_hint = False

@@ -1,15 +1,13 @@
 import asyncio
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 
 from app.agent.client import Call, Step
 from app.glance_api import PREFIX
 from app.handoff_outbox import _claim_next
-from app.handoffs import create_handoff, record_customer_message
+from app.handoffs import record_customer_message
 from app.main import app
 from tests.test_glance_day1 import OWNER, _built, _client, _make_case, _paired
 
@@ -365,7 +363,6 @@ async def test_approval_is_exact_transactional_resource_idempotent_and_status_is
         assert status.json()["data"]["submitted_at"].endswith("Z")
         assert await pool.fetchval("SELECT version FROM handoffs WHERE id=$1::uuid", case["id"]) == 2
 
-        owner_b = "tg:700000099"
         salon_b = await pool.fetchval(
             "INSERT INTO salons (name,wa_phone_number_id,owner_wa_id,tg_bot_id) VALUES ('Synthetic B','PID-B',$1,'tg:111') RETURNING id::text",
             OWNER)

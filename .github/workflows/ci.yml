@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install tools
+        run: pip install "ruff>=0.14,<1" "mypy>=1.18"
+      - name: Ruff (E4/E7/E9/F, see pyproject.toml)
+        run: ruff check app/ tests/ scripts/
+      - name: Mypy (checked modules only, see pyproject.toml)
+        run: mypy --follow-imports=silent app/config.py app/db.py app/worker.py
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rembo_test
+          POSTGRES_PASSWORD: rembo_test
+          POSTGRES_DB: rembo_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rembo_test -d rembo_test"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping | grep -q PONG"
+          --health-interval 2s --health-timeout 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://rembo_test:rembo_test@localhost:5432/rembo_test
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run test suite
+        run: python -m pytest -q

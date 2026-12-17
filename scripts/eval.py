@@ -51,7 +51,7 @@ async def score_rules(corpus: list[dict]) -> dict:
 async def score_backend(label: str, base: str, model: str, key: str, corpus: list[dict]) -> dict:
     s = Settings(_env_file=None, llm_base_url=base, llm_api_key=key, llm_model=model,
                  llm_backend=label, llm_timeout_s=20.0, llm_json_mode="json_object")
-    lats, hits, lang_hits, cost_in, cost_out = [], 0, 0, 0, 0
+    lats, hits, lang_hits = [], 0, 0
     async with httpx.AsyncClient() as http:
         ext = Extractor(http, s)
         for item in corpus:

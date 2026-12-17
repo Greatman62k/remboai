@@ -7,7 +7,7 @@ offer to the next waiter. Only code here decides who gets the freed slot.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .channels import outbound
@@ -109,7 +109,7 @@ async def offer_for_booking(ctx, salon: dict, booking_id: str) -> None:
 async def handle_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, tz, reply_id: str) -> bool:
     """Yes books the freed slot, No passes it to the next waiter. True when handled."""
     from . import payments
-    from .booking_flow import _prompt, _reply, _save, when_label
+    from .booking_flow import payment_prompt, reply, save_conversation_state, when_label
     from .bookings import hold_slot
     from .reminders import schedule_reminders
     kind, _, wid = reply_id.partition(":")
@@ -123,27 +123,27 @@ async def handle_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, 
         "WHERE w.id=$1::uuid AND w.salon_id=$2::uuid AND w.client_id=$3::uuid",
         wid, salon["id"], client["id"])
     if row is None or row["status"] not in ("offered", "booked"):
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_gone"))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_gone"))
         return True
     row = dict(row)
     if row["status"] == "booked":
         return True
     if kind == "wait-no":
         await ctx.pool.execute("UPDATE waitlist SET status='declined' WHERE id=$1::uuid", wid)
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_declined", salon=salon["name"]))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_declined", salon=salon["name"]))
         await _offer_next(ctx, salon, row["staff_id"], row["staff_name"], row["service_id"],
                           row["service"], row["starts_at"], row["ends_at"])
         return True
     if row["expires_at"] is not None and datetime.now(row["expires_at"].tzinfo) > row["expires_at"]:
         await ctx.pool.execute("UPDATE waitlist SET status='expired' WHERE id=$1::uuid", wid)
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_expired"))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_expired"))
         await _offer_next(ctx, salon, row["staff_id"], row["staff_name"], row["service_id"],
                           row["service"], row["starts_at"], row["ends_at"])
         return True
     acct = await payments.account(ctx.pool, salon["id"])
     if int(salon.get("deposit_kes") or 0) > 0 and acct is None:
         await ctx.pool.execute("UPDATE waitlist SET status='expired' WHERE id=$1::uuid", wid)
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "payment_unconfigured", salon=salon["name"]))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "payment_unconfigured", salon=salon["name"]))
         return True
     booking_id = await hold_slot(
         ctx.pool, salon_id=salon["id"], staff_id=row["staff_id"], service_id=row["service_id"],
@@ -151,7 +151,7 @@ async def handle_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, 
         minutes=ctx.settings.hold_minutes, message_id=f"waitlist:{wid}")
     if booking_id is None:
         await ctx.pool.execute("UPDATE waitlist SET status='expired' WHERE id=$1::uuid", wid)
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_taken", service=row["service"]))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "waitlist_taken", service=row["service"]))
         await _offer_next(ctx, salon, row["staff_id"], row["staff_name"], row["service_id"],
                           row["service"], row["starts_at"], row["ends_at"])
         return True
@@ -166,8 +166,8 @@ async def handle_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, 
         except Exception:
             log.exception("could not schedule reminders for waitlist booking %s", booking_id)
         state = {"history": st.get("history", [])}
-        await _save(ctx, salon["id"], chat.to, state)
-        await _reply(ctx, salon["id"], chat.to, state, chat,
+        await save_conversation_state(ctx, salon["id"], chat.to, state)
+        await reply(ctx, salon["id"], chat.to, state, chat,
                      t(lang, "booked_free", service=row["service"], when=when, stylist=row["staff_name"], salon=salon["name"]))
         if salon.get("owner_wa_id"):
             await outbound.send_text(ctx, salon, salon["owner_wa_id"],
@@ -180,22 +180,22 @@ async def handle_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, 
     import app.mpesa as mpesa
     phone = mpesa.normalize_msisdn(chat.to)
     if acct and acct.get("manual"):
-        await _save(ctx, salon["id"], chat.to, held_state)
-        await _reply(ctx, salon["id"], chat.to, held_state, chat,
+        await save_conversation_state(ctx, salon["id"], chat.to, held_state)
+        await reply(ctx, salon["id"], chat.to, held_state, chat,
                      t(lang, "held", service=row["service"], when=when, stylist=row["staff_name"], mins=ctx.settings.hold_minutes)
-                     + "\n" + await _prompt(ctx, salon, booking_id, "", amount, lang))
+                     + "\n" + await payment_prompt(ctx, salon, booking_id, "", amount, lang))
         return True
     if phone is None:
-        await _save(ctx, salon["id"], chat.to, held_state)
-        await _reply(ctx, salon["id"], chat.to, held_state, chat,
+        await save_conversation_state(ctx, salon["id"], chat.to, held_state)
+        await reply(ctx, salon["id"], chat.to, held_state, chat,
                      t(lang, "held", service=row["service"], when=when, stylist=row["staff_name"], mins=ctx.settings.hold_minutes)
                      + "\n" + t(lang, "ask_number", amount=amount))
         return True
     held_state["phone"] = phone
-    await _save(ctx, salon["id"], chat.to, held_state)
-    await _reply(ctx, salon["id"], chat.to, held_state, chat,
+    await save_conversation_state(ctx, salon["id"], chat.to, held_state)
+    await reply(ctx, salon["id"], chat.to, held_state, chat,
                  t(lang, "held", service=row["service"], when=when, stylist=row["staff_name"], mins=ctx.settings.hold_minutes)
-                 + "\n" + await _prompt(ctx, salon, booking_id, phone, amount, lang))
+                 + "\n" + await payment_prompt(ctx, salon, booking_id, phone, amount, lang))
     return True
 
 

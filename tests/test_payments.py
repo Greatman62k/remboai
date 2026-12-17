@@ -7,7 +7,7 @@ import pytest
 
 from app import payments
 from app.bookings import expire_holds
-from app.mpesa import Outcome, normalize_msisdn, parse_callback
+from app.mpesa import normalize_msisdn, parse_callback
 from tests.harness import CB_SECRET, build, callback, client, open_day, payload, post
 
 DSN = os.environ.get("TEST_DATABASE_URL")

@@ -3,35 +3,25 @@ import hashlib
 import json
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 from uuid import UUID
 
-import httpx
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from . import hardening, logs
-from .ai.budget import Budget
 from .config import get_settings
-from .ctx import Ctx
-from .db import make_pool, migrate
 from .hardening import safe_equals, startup_checks
-from .inbound import inbound
-from .ai.llm import Extractor
-from .mpesa import Daraja, parse_callback
-from .payments import run_sweeper
-from .channels.telegram import Channels, Telegram, parse_update, run_poller
-from .ai.vision import StyleMatcher
-from .ai.voice import Transcriber
-from .channels.whatsapp import Message, WhatsApp, explain, mask, parse_failures, parse_messages, parse_receipts, verify_signature
+from .mpesa import parse_callback
+from .channels.telegram import parse_update
+from .channels.whatsapp import explain, mask, parse_failures, parse_messages, parse_receipts, verify_signature
 
-from .agent import AgentModel
-from .webhook_jobs import QueueCapacityError, enqueue_jobs, webhook_worker, list_dead_jobs, requeue_dead_job, purge_expired_data
+from .webhook_jobs import QueueCapacityError, enqueue_jobs, list_dead_jobs, requeue_dead_job
 from .metrics import observe_request, render as metrics_render, update_queue_depth
 from .glance_api import install_glance_api
 
-from .token_crypto import verify_stored_tokens
+from .worker import _redis_label  # noqa: F401  (re-exported for tests)
+from .worker import build_runtime, close_runtime, start_background_loops, start_telegram, stop_background_loops
 
 logs.setup()
 log = logging.getLogger("rembo")
@@ -41,16 +31,6 @@ _OPS_FAIL_LIMIT = 5
 _MAX_BIGINT = 9223372036854775807
 _OPS_FAILURES: dict[str, tuple[float, int]] = {}
 _OPS_FAIL_MAX_KEYS = 4096
-
-
-def _redis_label(url: str) -> str:
-    """The Redis host for startup logs. The URL carries the password, which must never reach a log line."""
-    from urllib.parse import urlsplit
-    try:
-        host = urlsplit(url or "").hostname
-    except ValueError:
-        host = None
-    return host or "redis"
 
 
 def _ops_note_fail(key: str, now: float) -> int:
@@ -103,116 +83,20 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
     startup_checks(s)
-    pool = await make_pool(s.database_url, max_size=s.db_pool_max)
-    for name in await migrate(pool):
-        log.info("applied migration %s", name)
-    from .channels.outbound import rekey_legacy_trace_threads
-    rekeyed_threads = await rekey_legacy_trace_threads(pool, s)
-    if rekeyed_threads:
-        log.info("rekeyed %d legacy conversation trace threads", rekeyed_threads)
-    await verify_stored_tokens(pool, s)
-    http = httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=10.0))
-    wa = WhatsApp(http, s.graph_version)
-    app.state.settings, app.state.pool, app.state.wa = s, pool, wa
-    redis_client = None
-    try:
-        from redis.asyncio import from_url as redis_from_url
-        redis_client = redis_from_url(s.redis_url, decode_responses=False, socket_connect_timeout=2, socket_timeout=2)
-        await redis_client.ping()
-        log.info("redis connected %s", _redis_label(s.redis_url))
-    except Exception as e:
-        log.warning("redis unavailable (%s): using local fallback", e.__class__.__name__)
-        if redis_client is not None:
-            try:
-                await redis_client.aclose()
-            except Exception:
-                pass
-            redis_client = None
-    budget = Budget(pool, s)
-    llm = Extractor(http, s, budget, pool, redis_client)
-    voice = Transcriber(http, s, budget, redis_client)
-    tg = Telegram(http, s.telegram_bot_token) if s.telegram_bot_token else None
-    agent_model = AgentModel(http, s, budget, llm.endpoints, pool) if getattr(s, "agent_mode", "off") == "on" else None
-    app.state.ctx = Ctx(s, pool, Channels(wa, tg), llm, redis_client, Daraja(http, s), voice, StyleMatcher(http, s, llm.endpoints, budget), agent_model)
-    if agent_model is not None:
-        log.info("agent mode ON: the model drives the receptionist through tools (protocol %s)", s.agent_protocol)
-    app.state.redis = redis_client
-    app.state.tg = tg
-    poller = None
-    if tg:
-        mode = s.telegram_mode if s.telegram_mode != "auto" else ("webhook" if s.public_base_url.startswith("https://") else "poll")
-        if mode == "webhook":
-            if not s.telegram_webhook_secret or not await tg.set_webhook(f"{s.public_base_url.rstrip('/')}/telegram/webhook", s.telegram_webhook_secret):
-                log.error("Telegram webhook was not set")
-        elif mode == "poll":
-            poller = asyncio.create_task(run_poller(app.state.ctx, tg, inbound))
-    if not app.state.ctx.daraja.configured:
+    runtime = await build_runtime(s)
+    app.state.settings, app.state.pool, app.state.wa = s, runtime.pool, runtime.wa
+    app.state.ctx = runtime.ctx
+    app.state.redis = runtime.redis_client
+    app.state.tg = runtime.tg
+    poller = await start_telegram(runtime.ctx, runtime.tg)
+    if not runtime.ctx.daraja.configured:
         log.warning("M-Pesa is not fully configured")
-    sweeper = asyncio.create_task(run_sweeper(app.state.ctx))
-    workers = []
-    for _ in range(max(1, int(getattr(s, "webhook_workers", 2)))):
-        workers.append(asyncio.create_task(webhook_worker(app.state.ctx)))
-    retention_task = asyncio.create_task(_retention_loop(app.state.ctx))
-    reminder_task = asyncio.create_task(_reminder_loop(app.state.ctx))
-    from .handoff_outbox import worker as handoff_outbox_worker
-    handoff_outbox_task = asyncio.create_task(handoff_outbox_worker(app.state.ctx))
+    tasks = start_background_loops(runtime.ctx) if getattr(s, "background_loops_enabled", True) else []
     yield
-    for t in workers + [sweeper, poller, retention_task, reminder_task, handoff_outbox_task]:
-        if t:
-            t.cancel()
-    await asyncio.gather(*(t for t in workers + [sweeper, poller, retention_task, reminder_task, handoff_outbox_task] if t), return_exceptions=True)
-    await http.aclose()
-    if redis_client is not None:
-        try:
-            await redis_client.aclose()
-        except Exception:
-            pass
-    await pool.close()
+    await stop_background_loops(tasks)
+    await stop_background_loops([poller] if poller else [])
+    await close_runtime(runtime)
 
-async def _reminder_loop(ctx):
-    while True:
-        try:
-            await asyncio.sleep(60)
-            if getattr(ctx.settings, 'reminder_enabled', True):
-                from .reminders import run_reminders
-                await run_reminders(ctx)
-                try:
-                    from .waitlist import sweep_expired
-                    await sweep_expired(ctx)
-                except Exception:
-                    log.exception('waitlist sweep failed')
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception('reminder loop failed')
-
-async def _retention_loop(ctx):
-    while True:
-        try:
-            await asyncio.sleep(24*3600)
-            await purge_expired_data(
-                ctx.pool,
-                webhook_days=ctx.settings.webhook_retention_days,
-                inbound_days=ctx.settings.inbound_retention_days,
-                agent_days=ctx.settings.agent_retention_days,
-                handoff_days=ctx.settings.handoff_retention_days,
-                callback_days=ctx.settings.mpesa_callback_retention_days,
-                unmatched_raw_days=ctx.settings.unmatched_raw_retention_days,
-            )
-            try:
-                from .lifecycle import sweep
-                await sweep(ctx)
-            except Exception:
-                log.exception("lifecycle sweep failed")
-            try:
-                from .reminders import run_reminders
-                await run_reminders(ctx)
-            except Exception:
-                log.exception("reminders failed in retention loop")
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            log.exception("retention purge failed")
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 hardening.install(app)

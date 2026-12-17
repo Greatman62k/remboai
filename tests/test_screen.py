@@ -95,7 +95,8 @@ def test_the_screen_applies_on_telegram_too():
 
 
 def test_routing_sends_only_strong_salon_words_to_the_paid_model():
-    r = lambda text, state="idle": route(text, MENU, state, D)
+    def r(text, state="idle"):
+        return route(text, MENU, state, D)
     assert r("fade kesho") == "model" and r("silk press") == "model" and r("nataka kusuka knotless") == "model" and r("I need a haircut") == "model"
     assert r("hi") == "rules" and r("niaje") == "rules" and r("kesho saa nane") == "rules" and r("how much") == "rules" and r("saa ngapi mnafunga") == "rules"
     assert r("what is the price of Bitcoin today") == "rules"

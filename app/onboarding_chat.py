@@ -7,17 +7,15 @@ unavailable.
 """
 from __future__ import annotations
 
-import difflib
 import json
 import logging
 import re
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 from . import binding, guard, mpesa, smalltalk
 from .channels import outbound
 from .db import clear_salon_cache
-from .messages import has as has_text, t
+from .messages import t
 from .smalltalk import FILLER_EXTRA as _FILLER_EXTRA
 from .smalltalk import THANKS_FIRST_WORDS as _THANKS_FIRST_WORDS
 

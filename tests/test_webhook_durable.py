@@ -1,16 +1,14 @@
 import asyncio
 import hashlib
 import datetime
-import hmac
 import json
 from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.webhook_jobs import QueueCapacityError, claim_next, enqueue_jobs, list_dead_jobs, process_job, requeue_dead_job
+from app.webhook_jobs import QueueCapacityError, claim_next, enqueue_jobs, process_job
 
 pytestmark = pytest.mark.asyncio
 
@@ -25,11 +23,11 @@ DSN = None
 try:
     import os
     DSN = os.environ.get("TEST_DATABASE_URL")
-except:
+except Exception:
     pass
 
 def open_day():
-    from datetime import datetime, date, timedelta
+    from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
     NBO = ZoneInfo("Africa/Nairobi")
     today = datetime.now(NBO).date()
@@ -123,7 +121,8 @@ async def test_reserialized_mpesa_callback_redelivers_into_the_same_job():
     async with client() as c:
         assert (await deliver(c, body)).status_code == 200
         raw = json.dumps(body, indent=2, sort_keys=True).encode()
-        import hashlib, hmac
+        import hashlib
+        import hmac
         from tests.harness import CB_SECRET
         sig = "sha256=" + hmac.new(CB_SECRET.encode(), raw, hashlib.sha256).hexdigest()
         assert (await c.post("/mpesa/callback/" + CB_SECRET, content=raw,
@@ -160,10 +159,9 @@ async def test_unmatched_payments_can_be_resolved_by_ops():
 
 @pytest.mark.asyncio
 async def test_claim_and_process_whatsapp():
-    from tests.harness import build, post, client
+    from tests.harness import build
     pool, out, salon = await build(DSN)
     from app.main import app
-    day = open_day()
     out.script["fade kesho mchana"] = {"intent": "book", "service": "Fade", "date": open_day(), "window": "afternoon", "language": "en"}
     payload = {"id": "wamid.test-claim", "sender": "254712345678", "phone_number_id": "PID1", "kind": "text", "text": "Fade kesho mchana", "wa_id": "254712345678"}
     await enqueue_jobs(pool, "whatsapp", [(payload["id"], payload)])
@@ -180,12 +178,11 @@ async def test_claim_and_process_whatsapp():
 async def test_mpesa_unknown_becomes_unmatched_after_retries():
     pool = await _pool(DSN)
     from app.main import app
-    from app.config import Settings
     from app.ctx import Ctx
     from tests.harness import Outside
     from app.mpesa import Daraja
     from app.ai.llm import Extractor
-    from app.channels.telegram import Channels, Telegram
+    from app.channels.telegram import Channels
     from app.ai.vision import StyleMatcher
     from app.ai.voice import Transcriber
     from app.channels.whatsapp import WhatsApp

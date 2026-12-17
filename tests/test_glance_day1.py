@@ -20,7 +20,6 @@ from app.glance_sessions import (
     generate_pairing_code,
     issue_pairing_code,
     pairing_digest,
-    revoke_owner_session,
     validate_security_settings,
 )
 from app.handoffs import create_handoff, record_customer_message, resolve_handoff
@@ -334,7 +333,6 @@ async def test_inbox_and_case_api_are_session_tenant_scoped_and_enveloped():
         await pool.execute("UPDATE salons SET tg_bot_id='tg:111' WHERE id=$1::uuid", other_salon)
         case_a = await _make_case(pool, salon_id, "tg:800000001", "A customer message", "Amina")
         await _make_case(pool, other_salon, "tg:800000002", "Other tenant secret", "Other Customer")
-        client_row = await pool.fetchrow("SELECT id::text FROM clients WHERE salon_id=$1::uuid AND wa_id='tg:800000001'", salon_id)
         case_closed = await _make_case(pool, salon_id, "tg:800000003", "Closed case", "Closed")
         await resolve_handoff(pool, salon_id, case_closed["id"], OWNER, "handled")
         _, paired = await _paired(pool, settings, salon_id)

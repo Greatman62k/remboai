@@ -9,11 +9,11 @@ RemboAI pairs model-assisted language understanding with application code that v
 [![Python](https://img.shields.io/badge/python-3.13-blue)](#technology)
 [![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)](#technology)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791)](#technology)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 
-[Website](https://remboai.duckdns.org/) · [Telegram](https://t.me/Remboai1_bot) · [MIT License](LICENSE)
+[Website](https://remboai.duckdns.org/) · [Telegram](https://t.me/Remboai1_bot) · [GNU GPLv3 License](LICENSE)
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [GNU General Public License v3](LICENSE).
 
 ---
 
@@ -420,7 +420,7 @@ sequenceDiagram
 - [Day 1 contract findings](docs/glance-day1-findings.md)
 - [Glance display copy](docs/glance.md)
 - [Staging and deployment instructions](docs/DEPLOY.md)
-- [Complete v6 workflow](RemboAI_Glance_End-to-End_Workflow_v6.md), a project-planning document and not evidence that deployment or client checks have passed
+- [Complete v6 workflow](docs/archive/RemboAI_Glance_End-to-End_Workflow_v6.md), a project-planning document and not evidence that deployment or client checks have passed
 
 **Status.** Backend write workflows and synthetic staging tools are in place (a staging Compose file, a config example, and a synthetic seeder). No staging host is configured in this checkout, so the end-to-end HTTPS workflow and packaged Even Hub WebView CORS are not yet accepted. See [Known limits](#known-limits).
 
@@ -581,4 +581,4 @@ python scripts/render_repo_tree.py --check
 
 ## License
 
-RemboAI is distributed under the [MIT License](LICENSE). The license file is also linked from the badge at the top of this README.
+RemboAI is distributed under the [GNU General Public License v3](LICENSE). The license file is also linked from the badge at the top of this README.

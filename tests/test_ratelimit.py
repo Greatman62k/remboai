@@ -1,6 +1,5 @@
 import pytest
 from app.ratelimit import RateLimiter
-from unittest.mock import AsyncMock
 
 
 class FakeRedis:

@@ -3,7 +3,7 @@ import logging
 
 
 def test_an_unknown_log_level_warns_and_uses_info(capsys):
-    from app.logs import _level, redact
+    from app.logs import _level
     assert _level("VERBOSE") == logging.INFO
     assert "VERBOSE" in capsys.readouterr().err
     assert _level("debug") == logging.DEBUG

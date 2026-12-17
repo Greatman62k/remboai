@@ -7,7 +7,7 @@ import pytest
 
 from app.ai.voice import Transcriber
 from app.channels.whatsapp import parse_messages
-from tests.harness import PID, build, client, open_day, payload, post
+from tests.harness import build, client, open_day, payload, post
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not DSN, reason="needs TEST_DATABASE_URL")

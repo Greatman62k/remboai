@@ -16,7 +16,8 @@ TOO_FAST = (
 
 class RateLimiter:
     def __init__(self, redis, settings=None):
-        g = lambda k, d: getattr(settings, k, d) if settings is not None else d
+        def g(k, d):
+            return getattr(settings, k, d) if settings is not None else d
         self.redis = redis
         self.burst = int(g("rate_burst", 10))
         self.window = int(g("rate_window_s", 60))

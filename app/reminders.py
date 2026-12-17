@@ -284,7 +284,7 @@ async def _deliver_still(ctx, r, starts_at: datetime) -> None:
 
 async def handle_still_tap(ctx, salon: dict, client: dict, st: dict, chat, lang: str, tz, reply_id: str) -> bool:
     """Keep acknowledges the booking; Cancel frees the slot toward the waitlist."""
-    from .booking_flow import _reply, _save, when_label
+    from .booking_flow import reply, save_conversation_state, when_label
     kind, _, bid = reply_id.partition(":")
     if kind not in ("still-keep", "still-cancel") or not bid:
         return False
@@ -298,14 +298,14 @@ async def handle_still_tap(ctx, salon: dict, client: dict, st: dict, chat, lang:
     if kind == "still-keep":
         await ctx.pool.execute("UPDATE reminder_jobs SET replied=true WHERE booking_id=$1::uuid AND template_name=$2 AND status='sent'",
                                bid, STILL_TEMPLATE)
-        await _reply(ctx, salon["id"], chat.to, st, chat, t(lang, "still_kept", when=when_label(row["starts_at"], tz)))
+        await reply(ctx, salon["id"], chat.to, st, chat, t(lang, "still_kept", when=when_label(row["starts_at"], tz)))
         return True
     await ctx.pool.execute("UPDATE bookings SET status='cancelled' WHERE id=$1::uuid AND status IN ('held','confirmed')", bid)
     await payments.park_for_cancellation(ctx.pool, bid)
     await cancel_reminders(ctx.pool, bid)
     cleared = {"history": st.get("history", [])}
-    await _save(ctx, salon["id"], chat.to, cleared)
-    await _reply(ctx, salon["id"], chat.to, cleared, chat,
+    await save_conversation_state(ctx, salon["id"], chat.to, cleared)
+    await reply(ctx, salon["id"], chat.to, cleared, chat,
                  t(lang, "cancelled", when=when_label(row["starts_at"], tz), salon=salon["name"]))
     await schedule_owner_cancellation(ctx.pool, bid)
     await waitlist.offer_for_booking(ctx, salon, bid)

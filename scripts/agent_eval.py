@@ -23,7 +23,7 @@ import json
 import os
 import statistics
 import sys
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -182,7 +182,7 @@ async def main() -> int:
                         return {"cat": it["cat"], "acted": acted, "exact": exact, "ms": ms}
                 results[f"{ep[3]} ({ep[0]})"] = summarize(await asyncio.gather(*(one(it) for it in corpus)))
     cats = sorted({c["cat"] for c in corpus})
-    head = f"| Decision maker | Right action | Right action and details | " + " | ".join(cats) + " | median ms |"
+    head = "| Decision maker | Right action | Right action and details | " + " | ".join(cats) + " | median ms |"
     lines = [head, "|" + "---|" * (len(cats) + 4)]
     for name, r in results.items():
         lines.append(f"| {name} | {fmt(r['action'], r['n'])} | {fmt(r['exact'], r['n'])} | " + " | ".join(f"{r['by_cat'][c][0]}/{r['by_cat'][c][1]}" for c in cats) + f" | {r['ms'] or '-'} |")

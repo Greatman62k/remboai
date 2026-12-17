@@ -1,7 +1,7 @@
 """Everything that touches the calendar. Only code here decides whether a slot is free."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import asyncpg
 

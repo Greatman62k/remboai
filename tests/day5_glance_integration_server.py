@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import uvicorn
 
-from app.ai.voice import Transcript, Transcriber
+from app.ai.voice import Transcriber
 from app.agent.client import Step
 from app.handoffs import create_handoff, record_customer_message
 from app.main import app

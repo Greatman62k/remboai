@@ -1,7 +1,5 @@
-import pytest
 from fastapi.testclient import TestClient
 from app.main import app
-from app.metrics import http_requests_total
 
 def test_metrics_requires_auth(monkeypatch):
     c = TestClient(app)
@@ -11,7 +9,6 @@ def test_metrics_requires_auth(monkeypatch):
 def test_metrics_with_ctx():
     from types import SimpleNamespace
     from app.config import Settings
-    import asyncpg
     settings = Settings(_env_file=None, database_url="postgresql://x", wa_app_secret="s", mpesa_callback_secret="a"*16, ops_api_key="0123456789abcdef"*4)
     app.state.ctx = SimpleNamespace(settings=settings, pool=None)
     import app.main as main

@@ -1,6 +1,5 @@
 import logging
 import json
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 
-from app.hardening import BodyLimit, IngressRateLimit, MaskFilter, callback_secret_ok, install_log_masking, mask_phones, ops_api_key_ok, redact_log_secrets, safe_equals, startup_checks
+from app.hardening import BodyLimit, IngressRateLimit, MaskFilter, callback_secret_ok, mask_phones, ops_api_key_ok, redact_log_secrets, safe_equals, startup_checks
 
 
 def test_safe_equals():

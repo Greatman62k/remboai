@@ -5,7 +5,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from app import guard, lexicon
+from app import guard
 from app.lexicon import build, load
 from app.screen import route
 from app.timeparse import parse_day, parse_window

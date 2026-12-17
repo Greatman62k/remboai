@@ -191,7 +191,6 @@ async def test_a_hold_keeps_its_reminder_until_it_confirms():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("needs TEST_DATABASE_URL")
-    from app.db import make_pool, migrate
     from app.reminders import run_reminders, schedule_reminders
     from tests.harness import build
     pool, out, salon = await build(dsn)
@@ -221,7 +220,6 @@ async def test_a_visit_gets_thanked_afterwards_only_where_the_salon_opted_in():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("needs TEST_DATABASE_URL")
-    from app.db import make_pool, migrate
     from app.reminders import run_reminders, schedule_reminders, THANKS_TEMPLATE
     from tests.harness import build
     pool, out, salon = await build(dsn)
@@ -255,8 +253,7 @@ async def test_no_thanks_for_a_visit_that_did_not_happen():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("needs TEST_DATABASE_URL")
-    from app.db import make_pool, migrate
-    from app.reminders import run_reminders, schedule_reminders, THANKS_TEMPLATE
+    from app.reminders import run_reminders, THANKS_TEMPLATE
     from tests.harness import build
     pool, out, salon = await build(dsn)
     from app.main import app

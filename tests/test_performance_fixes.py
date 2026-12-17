@@ -76,8 +76,13 @@ def test_last_booking_per_salon_is_one_aggregate_and_still_correct():
 # -- expiring many holds costs a fixed number of statements, not two per hold --------------------------------------------------------
 class _Counting:
     def __init__(self, con): self.con, self.n = con, 0
-    async def fetch(self, *a, **k): self.n += 1; return await self.con.fetch(*a, **k)
-    async def execute(self, *a, **k): self.n += 1; return await self.con.execute(*a, **k)
+    async def fetch(self, *a, **k):
+        self.n += 1
+        return await self.con.fetch(*a, **k)
+
+    async def execute(self, *a, **k):
+        self.n += 1
+        return await self.con.execute(*a, **k)
 
 
 @needs_db

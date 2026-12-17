@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
 http_requests_total = Counter("rembo_http_requests_total", "HTTP requests", ["method", "route", "status"])

@@ -1,4 +1,3 @@
-import pytest
 from app.token_crypto import encrypt_token, decrypt_token, valid_encryption_key, PREFIX
 
 KEY = "a"*64

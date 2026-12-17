@@ -1,8 +1,6 @@
 """Regression tests for previously identified issues. Each test states the behaviour that must hold;
 they were written first and failed against the code as it was before the fixes."""
 import asyncio
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -15,7 +13,7 @@ import pytest
 from app import guard, mpesa, payments
 from app.timeparse import parse_day, parse_time
 from app.channels.whatsapp import verify_signature
-from tests.harness import CB_SECRET, NBO, PID, SECRET, build, callback, client, open_day, payload, post
+from tests.harness import NBO, PID, build, callback, client, open_day, payload, post
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not DSN, reason="needs TEST_DATABASE_URL")
@@ -197,7 +195,6 @@ async def _run_job_to_exhaustion(pool, ctx):
 @needs_db
 @pytest.mark.asyncio
 async def test_a_known_payment_is_not_filed_as_unmatched_while_daraja_cannot_be_asked_and_keeps_its_receipt():
-    from app.main import app
     from tests.test_payments import deliver, to_pay
     pool, out, salon = await build(DSN, mpesa_verify_callbacks=True)
     async with client() as c:
@@ -256,7 +253,6 @@ async def test_a_status_query_settlement_picks_up_the_receipt_from_a_stored_call
 async def test_a_message_whose_handler_crashes_is_retried_and_answered(monkeypatch):
     from app import inbound as inbound_mod
     from app.main import app
-    from app.webhook_jobs import claim_next, process_job, retry_job
     pool, out, salon = await build(DSN)
     real, calls = inbound_mod.converse, []
 
@@ -728,7 +724,7 @@ async def test_move_conflict_says_taken_not_expired():
     salon_d = {"id": salon, "name": "Zuri Cuts", "wa_phone_number_id": PID, "owner_wa_id": None}
     pick = {"staff_id": staff, "staff_name": "Brian", "starts_at": base.isoformat(), "ends_at": ends.isoformat()}
     st = {"late_move_booking": other, "service_id": svc, "history": []}
-    await _bf._move_choice(ctx, salon_d, {"id": cid, "wa_id": A}, st, pick, NBO, Chat(ctx, salon_d, A), "en")
+    await _bf.move_choice(ctx, salon_d, {"id": cid, "wa_id": A}, st, pick, NBO, Chat(ctx, salon_d, A), "en")
     bodies = [m["text"]["body"] for m in out.to(A) if m["type"] == "text"]
     assert bodies and "just taken" in bodies[-1] and "expired" not in bodies[-1]
     await pool.close()
@@ -757,7 +753,6 @@ def test_per_salon_model_allowance_is_independent():
 
 
 def test_voice_falls_back_silently_when_the_salon_is_over_allowance():
-    import httpx
     from types import SimpleNamespace
     from app.ai.voice import Transcriber
 
@@ -785,7 +780,6 @@ def test_voice_falls_back_silently_when_the_salon_is_over_allowance():
 
 
 def test_model_falls_back_to_keywords_when_the_salon_is_over_allowance():
-    import httpx
     from datetime import date
     from types import SimpleNamespace
     from app.ai.llm import Extractor
@@ -903,7 +897,6 @@ async def test_deleting_a_salon_tells_its_upcoming_customers():
 @pytest.mark.asyncio
 async def test_doctor_warns_when_a_salon_has_no_approved_templates():
     """Reminders are silently dead without approved template rows: the setup check must say so."""
-    import httpx
     from app import doctor as _doctor
     from app.main import app
     pool, out, salon = await build(DSN)
@@ -940,7 +933,7 @@ async def test_successful_move_leaves_no_stale_move_state_behind():
     salon_d = {"id": salon, "name": "Zuri Cuts", "wa_phone_number_id": PID, "owner_wa_id": None}
     pick = {"staff_id": staff, "staff_name": "Brian", "starts_at": base.isoformat(), "ends_at": ends.isoformat()}
     st = {"late_move_booking": other, "service_id": svc, "state": "offered", "history": []}
-    await _bf._move_choice(ctx, salon_d, {"id": cid, "wa_id": A}, st, pick, NBO, Chat(ctx, salon_d, A), "en")
+    await _bf.move_choice(ctx, salon_d, {"id": cid, "wa_id": A}, st, pick, NBO, Chat(ctx, salon_d, A), "en")
     saved = await pool.fetchval("SELECT state FROM conversations WHERE salon_id=$1::uuid AND wa_id=$2", salon, A)
     assert "late_move_booking" not in saved
     await pool.close()
@@ -964,7 +957,7 @@ async def test_cancel_wipes_the_booking_keys_from_state():
         salon, staff, svc, cid, starts, starts + timedelta(minutes=45))
     salon_d = {"id": salon, "name": "Zuri Cuts", "wa_phone_number_id": PID, "owner_wa_id": None}
     st = {"state": "held", "booking_id": booking, "last_tap": "x", "history": []}
-    await _bf._cancel(ctx, salon_d, {"id": cid, "wa_id": A}, st, [], NBO, datetime.now(NBO), Chat(ctx, salon_d, A), "en")
+    await _bf.cancel_booking(ctx, salon_d, {"id": cid, "wa_id": A}, st, [], NBO, datetime.now(NBO), Chat(ctx, salon_d, A), "en")
     saved = await pool.fetchval("SELECT state FROM conversations WHERE salon_id=$1::uuid AND wa_id=$2", salon, A)
     assert saved.get("state") != "held" and "booking_id" not in saved
     await pool.close()
@@ -1011,7 +1004,7 @@ async def test_far_future_date_keeps_the_asking_state():
     salon_d = {"id": salon, "name": "Zuri Cuts", "wa_phone_number_id": PID, "owner_wa_id": None}
     st = {"state": "idle", "history": []}
     ex = Extraction(intent="book", service="Fade", date=None, far_date=True, language="en")
-    await _bf._book(ctx, salon_d, {"id": "c1", "wa_id": A}, st, [{"name": "Fade", "aliases": []}], NBO, datetime.now(NBO), Chat(ctx, salon_d, A), "en", ex, None)
+    await _bf.book(ctx, salon_d, {"id": "c1", "wa_id": A}, st, [{"name": "Fade", "aliases": []}], NBO, datetime.now(NBO), Chat(ctx, salon_d, A), "en", ex, None)
     saved = await pool.fetchval("SELECT state FROM conversations WHERE salon_id=$1::uuid AND wa_id=$2", salon, A)
     assert saved.get("state") == "asking" and saved.get("service_name") == "Fade"
     await pool.close()

@@ -202,15 +202,17 @@ def test_a_customer_answers_a_lateness_notice_cancel_or_new_time():
         nbo = ZoneInfo("Africa/Nairobi")
         staff = await pool.fetchval("SELECT id::text FROM staff")
         svc = await pool.fetchval("SELECT id::text FROM services WHERE name='Fade'")
-        mk = lambda who, hrs: pool.fetchval(
-            "INSERT INTO clients (salon_id, wa_id, lang) VALUES ($1::uuid,$2,'en') RETURNING id::text", salon, who)
+        async def mk(who, hrs):
+            return await pool.fetchval(
+                "INSERT INTO clients (salon_id, wa_id, lang) VALUES ($1::uuid,$2,'en') RETURNING id::text", salon, who)
         a = await mk(A, 0)
         b = await mk(B, 0)
         base = (datetime.now(nbo) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
-        mkb = lambda cid, h: pool.fetchval(
-            "INSERT INTO bookings (salon_id, staff_id, service_id, client_id, starts_at, ends_at, status) "
-            "VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,'confirmed') RETURNING id::text",
-            salon, staff, svc, cid, base + timedelta(hours=h), base + timedelta(hours=h, minutes=45))
+        async def mkb(cid, h):
+            return await pool.fetchval(
+                "INSERT INTO bookings (salon_id, staff_id, service_id, client_id, starts_at, ends_at, status) "
+                "VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,'confirmed') RETURNING id::text",
+                salon, staff, svc, cid, base + timedelta(hours=h), base + timedelta(hours=h, minutes=45))
         ba, bb = await mkb(a, 0), await mkb(b, 1)
         async with client() as c:
             await post(c, payload(A, reply_id=f"late-cancel:{ba}", mid="c1"))
@@ -277,11 +279,12 @@ def test_owner_cancels_and_moves_by_customer_number():
         svc = await pool.fetchval("SELECT id::text FROM services WHERE name='Fade'")
         a = await pool.fetchval("INSERT INTO clients (salon_id, wa_id, lang) VALUES ($1::uuid,$2,'en') RETURNING id::text", salon, A)
         morrow = open_day()
-        mkb = lambda cid, h: pool.fetchval(
-            "INSERT INTO bookings (salon_id, staff_id, service_id, client_id, starts_at, ends_at, status) "
-            "VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,'confirmed') RETURNING id::text",
-            salon, staff, svc, cid, datetime.combine(morrow, time(10, 0), nbo) + timedelta(hours=h),
-            datetime.combine(morrow, time(10, 0), nbo) + timedelta(hours=h, minutes=45))
+        async def mkb(cid, h):
+            return await pool.fetchval(
+                "INSERT INTO bookings (salon_id, staff_id, service_id, client_id, starts_at, ends_at, status) "
+                "VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,'confirmed') RETURNING id::text",
+                salon, staff, svc, cid, datetime.combine(morrow, time(10, 0), nbo) + timedelta(hours=h),
+                datetime.combine(morrow, time(10, 0), nbo) + timedelta(hours=h, minutes=45))
         ba, bb = await mkb(a, 0), await mkb(a, 2)
         async with client() as c:
             await post(c, payload(OWNER, "cancel 0711000001", mid="c1"))

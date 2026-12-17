@@ -16,7 +16,6 @@ from datetime import date, datetime, time, timedelta
 
 from app import booking_flow as bf
 from app import guard, payments, waitlist
-from app.channels import outbound
 from app.messages import t
 
 from .grounding import Facts
@@ -172,14 +171,14 @@ class Toolbox:
         slots, exact = await bf.find_slots(self.ctx, self.salon, pool_svc, day, window, at, self.tz, self.now)
         if not slots:
             state = {"state": "no_slots", "service_id": svc["id"], "date": day.isoformat(), "history": list(self.base_history)}
-            await bf._save(self.ctx, self.salon["id"], self.to, state)
+            await bf.save_conversation_state(self.ctx, self.salon["id"], self.to, state)
             self.st = state
             self.outcomes.append(Outcome("no_slots", t(self.lang, "no_slots", service=svc["name"]) + "\n" + t(self.lang, "waitlist_hint")))
             return {"slots": [], "note": "nothing free in the next 14 days for this request; offer the waitlist or another day"}
         state = {"state": "offered", "service_id": svc["id"], "date": day.isoformat(), "window": window, "time": at.strftime("%H:%M") if at else None,
                  "slots": [{"staff_id": s.staff_id, "staff_name": s.staff_name, "starts_at": s.starts_at.isoformat(), "ends_at": s.ends_at.isoformat()} for s in slots],
                  "history": list(self.base_history)}
-        await bf._save(self.ctx, self.salon["id"], self.to, state)
+        await bf.save_conversation_state(self.ctx, self.salon["id"], self.to, state)
         self.st = state
         lines = "\n".join(t(self.lang, "slot_line", n=i + 1, when=bf.when_label(s.starts_at, self.tz), stylist=s.staff_name) for i, s in enumerate(slots))
         body = t(self.lang, "offer", service=svc["name"], note="" if exact else t(self.lang, "nearest"), lines=lines)
@@ -212,7 +211,7 @@ class Toolbox:
         choice = int(m.group(1))
         pick = slots[choice - 1]
         cap = CaptureChat(self.to)
-        await bf._choose(self.ctx, self.salon, self.client, self._work_state(), self.services, self.tz, self.now, cap, self.lang, choice)
+        await bf.choose_slot(self.ctx, self.salon, self.client, self._work_state(), self.services, self.tz, self.now, cap, self.lang, choice)
         await self._reload()
         service = next((s for s in self.services if s["id"] == (self.st.get("service_id") or "")), None)
         if self.st.get("state") == "held":
@@ -256,7 +255,7 @@ class Toolbox:
             return {"error": "which_booking", "hint": "ask which one, listing them", "valid": sorted(self._refs)}
         self._cancelled = True
         cap = CaptureChat(self.to)
-        await bf._cancel(self.ctx, self.salon, self.client, self._work_state(), self.services, self.tz, self.now, cap, self.lang, booking_id=bid)
+        await bf.cancel_booking(self.ctx, self.salon, self.client, self._work_state(), self.services, self.tz, self.now, cap, self.lang, booking_id=bid)
         await self._reload()
         if cap.joined == t(self.lang, "nothing_to_cancel"):
             self.outcomes.append(Outcome("nothing_to_cancel", cap.joined))

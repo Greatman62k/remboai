@@ -66,8 +66,9 @@ def test_past_the_voice_ceiling_the_customer_is_asked_to_type_and_the_speech_ser
     async def run():
         pool, out, salon = await build(DSN, voice_daily_limit=1)
         app.state.ctx.voice.budget = Budget(pool, app.state.settings)
-        voice = lambda who, mid: {**payload(who, "", mid=mid), "entry": [{"changes": [{"value": {"metadata": {"phone_number_id": PID}, "contacts": [{"wa_id": who, "profile": {"name": "C"}}],
-                                  "messages": [{"from": who, "id": mid, "type": "audio", "audio": {"id": "M1", "mime_type": "audio/ogg"}}]}}]}]}
+        def voice(who, mid):
+            return {**payload(who, "", mid=mid), "entry": [{"changes": [{"value": {"metadata": {"phone_number_id": PID}, "contacts": [{"wa_id": who, "profile": {"name": "C"}}],
+                                      "messages": [{"from": who, "id": mid, "type": "audio", "audio": {"id": "M1", "mime_type": "audio/ogg"}}]}}]}]}
         async with client() as c:
             await post(c, voice(A, "v1"))
             await post(c, voice("254711000002", "v2"))

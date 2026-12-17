@@ -4,7 +4,6 @@ import asyncio
 import logging
 import uuid
 from collections import Counter
-from contextlib import asynccontextmanager
 from datetime import datetime
 
 from . import poolstate

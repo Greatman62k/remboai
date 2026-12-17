@@ -10,7 +10,6 @@ import pytest
 
 from app import db
 from app.main import app
-from app.channels.whatsapp import WhatsApp
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not DSN, reason="needs TEST_DATABASE_URL")

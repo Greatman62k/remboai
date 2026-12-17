@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from .agent.grounding import Facts, check
-from .handoffs import _verified_owner, get_glance_handoff_context, get_handoff_context
+from .handoffs import _verified_owner, get_glance_handoff_context
 from .handoff_outbox import StaleCaseVersion
 
 DRAFT_TTL_MINUTES = 10
@@ -166,7 +166,7 @@ async def generate_draft(ctx, salon_id: str, handoff_id: str, owner_identity: st
         timeout_seconds=None)
     if generated is None:
         return None
-    case, body, model_id = generated["case"], generated["body"], generated["model_id"]
+    _case, body, model_id = generated["case"], generated["body"], generated["model_id"]
 
     async with ctx.pool.acquire() as con:
         async with con.transaction():

@@ -103,16 +103,16 @@ async def main() -> int:
             sid = await pool.fetchval("INSERT INTO staff (salon_id, name) VALUES ($1::uuid,$2) RETURNING id::text", salon, name)
         staff.append(sid)
     def infer_category(n: str) -> str:
-        l = n.lower()
-        if any(k in l for k in ("fade", "taper", "cut", "shave", "beard", "shape up", "line up", "crew", "buzz", "caesar", "afro", "kinyozi", "nyoa", "nyoh")):
+        low = n.lower()
+        if any(k in low for k in ("fade", "taper", "cut", "shave", "beard", "shape up", "line up", "crew", "buzz", "caesar", "afro", "kinyozi", "nyoa", "nyoh")):
             return "barbering"
-        if any(k in l for k in ("braid", "loc", "dread", "twist", "cornrow", "wig", "weave", "knotless", "box", "suka", "sok", "nywele", "rasta")):
+        if any(k in low for k in ("braid", "loc", "dread", "twist", "cornrow", "wig", "weave", "knotless", "box", "suka", "sok", "nywele", "rasta")):
             return "braids"
-        if any(k in l for k in ("nail", "mani", "pedi", "kucha", "gel", "akriliki")):
+        if any(k in low for k in ("nail", "mani", "pedi", "kucha", "gel", "akriliki")):
             return "nails"
-        if any(k in l for k in ("makeup", "make up", "lash", "lashez", "brow", "kope", "nyusi", "vipodozi", "facial", "poda")):
+        if any(k in low for k in ("makeup", "make up", "lash", "lashez", "brow", "kope", "nyusi", "vipodozi", "facial", "poda")):
             return "makeup"
-        if any(k in l for k in ("massage", "spa", "facial", "steaming", "treatment", "scrub", "tiba", "kanda", "oga")):
+        if any(k in low for k in ("massage", "spa", "facial", "steaming", "treatment", "scrub", "tiba", "kanda", "oga")):
             return "other"
         return "hair"
     for name, price, mins, aliases in services:
